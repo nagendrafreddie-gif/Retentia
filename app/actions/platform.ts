@@ -129,6 +129,27 @@ export async function platformSetUserStatusAction(tenantId: number, userId: numb
   return { ok: `${u.email} ${status === "active" ? "enabled" : "disabled"}.` };
 }
 
+/** OBS-0007: the Super Admin corrects a Company Admin's name or sign-in email. */
+export async function platformUpdateUserAction(tenantId: number, userId: number, _: ActionResult, fd: FormData): Promise<ActionResult> {
+  { const tooLong = fieldLengthError(fd); if (tooLong) return { error: tooLong }; } // H4: no oversized text
+  const ctx = await requireSuper();
+  let u: User;
+  try { u = tenantUser(tenantId, userId); } catch (e) { return { error: (e as Error).message }; }
+  const name = str(fd, "name");
+  const email = str(fd, "email").toLowerCase();
+  if (!name || !EMAIL_RE.test(email)) return { error: "Name and a valid email are required." };
+  if (name === u.name && email === u.email.toLowerCase()) return { ok: "Nothing changed." };
+  if (email !== u.email.toLowerCase() && db().prepare("SELECT 1 FROM users WHERE email = ? AND id != ?").get(email, userId)) {
+    return { error: "That email is already used by another user." };
+  }
+  db().prepare("UPDATE users SET name = ?, email = ? WHERE id = ?").run(name, email, userId);
+  // a new sign-in email: end the old sessions so the person signs in again with the new one
+  if (email !== u.email.toLowerCase()) db().prepare("DELETE FROM sessions WHERE user_id = ?").run(userId);
+  audit(ctx, "platform", "company_admin.update", { from: { name: u.name, email: u.email }, to: { name, email } }, { tenantId });
+  revalidatePath(`/platform/tenants/${tenantId}`);
+  return { ok: email !== u.email.toLowerCase() ? `Saved. ${name} now signs in with ${email}.` : "Saved." };
+}
+
 export async function platformResetPasswordAction(tenantId: number, userId: number, _: ActionResult): Promise<ActionResult> {
   const ctx = await requireSuper();
   const u = tenantUser(tenantId, userId);

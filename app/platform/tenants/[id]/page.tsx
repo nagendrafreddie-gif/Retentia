@@ -4,7 +4,7 @@ import { db } from "@/lib/db";
 import { PageHeader, Pill, fmtDate } from "@/components/ui";
 import { ActionForm, Submit, ConfirmSubmit } from "@/components/forms";
 import {
-  createCompanyAdminAction, inspectTenantAction, platformResetPasswordAction, platformSetUserStatusAction,
+  createCompanyAdminAction, inspectTenantAction, platformResetPasswordAction, platformSetUserStatusAction, platformUpdateUserAction,
   setCompanyAdminFlagAction, setTenantStatusAction, updateTenantAction,
 } from "@/app/actions/platform";
 import { PLAN_TIERS } from "@/lib/constants";
@@ -60,7 +60,21 @@ export default async function TenantDetail({ params }: { params: Promise<{ id: s
           <tbody>
             {admins.map((u) => (
               <tr key={u.id}>
-                <td>{u.name}</td>
+                <td>
+                  <details className="group">
+                    <summary className="cursor-pointer list-none">
+                      {u.name} <span className="link ml-1 text-xs group-open:hidden">Edit</span>
+                    </summary>
+                    <ActionForm action={platformUpdateUserAction.bind(null, id, u.id)} className="mt-2 w-72 space-y-2">
+                      <div><label className="label" htmlFor={`adm-name-${u.id}`}>Name</label>
+                        <input id={`adm-name-${u.id}`} name="name" defaultValue={u.name} required maxLength={100} className="input" /></div>
+                      <div><label className="label" htmlFor={`adm-email-${u.id}`}>Sign-in email</label>
+                        <input id={`adm-email-${u.id}`} name="email" type="email" defaultValue={u.email} required className="input" /></div>
+                      <p className="text-xs text-slate-500">Changing the email signs them out; they sign in again with the new email and the same password.</p>
+                      <Submit className="btn-secondary">Save</Submit>
+                    </ActionForm>
+                  </details>
+                </td>
                 <td>{u.email}</td>
                 <td>{u.status === "active" ? <Pill tone="emerald">Active</Pill> : <Pill tone="rose">Disabled</Pill>}</td>
                 <td>

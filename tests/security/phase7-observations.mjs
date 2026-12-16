@@ -28,6 +28,7 @@ export async function phase7(base, dbPath, S) {
   try {
     await obs0006Required(t, base, S, page);
     await obs0014AutoFilters(t, base, S, page);
+    await obs0007EditAdmin(t, base, dbPath, S);
     await obs0001Recovery(t, base, dbPath); // last: it changes the Super Admin's password and authenticator
   } finally {
     await browser.close();
@@ -191,4 +192,44 @@ async function obs0001Recovery(t, base, dbPath) {
   t.check(A, "an e-mail that is not a Super Admin is refused", run.status === 1);
   const logged = q(dbPath, "SELECT action FROM audit_log WHERE action LIKE 'auth.recovery.%' ORDER BY id").map((x) => x.action);
   t.check(A, "every recovery is in the Platform Audit Log", ["auth.recovery.unlock", "auth.recovery.password", "auth.recovery.authenticator"].every((a) => logged.includes(a)), logged);
+}
+
+// ---------------------------------------------------------------- OBS-0007 (part): edit a Company Admin's name and email
+async function obs0007EditAdmin(t, base, dbPath, S) {
+  const A = "OBS-0007 edit Company Admin";
+  const T = S.victim.tenantId;
+  const sa = await Client.login(base, SA_EMAIL);
+  const made = await sa.action("createCompanyAdminAction", [T, null, fd({ name: "Edit Me", email: "edit.me@brightwave.demo" })], { page: `/platform/tenants/${T}` });
+  const temp = /temporary password: (\S+)/.exec(made.result?.ok ?? "")?.[1];
+  const id = q(dbPath, "SELECT id FROM users WHERE email = 'edit.me@brightwave.demo'")[0]?.id;
+  if (!id || !temp) return t.check(A, "setup: create a Company Admin to edit", false, made.result);
+  const page = await sa.get(`/platform/tenants/${T}`);
+  t.check(A, "the Company Admins table offers an Edit form with name and sign-in email", page.text.includes(`adm-name-${id}`) && page.text.includes(`adm-email-${id}`));
+
+  const them = await Client.login(base, "edit.me@brightwave.demo", temp);
+  const edit = (args, who = sa, tenant = T, user = id) => who.action("platformUpdateUserAction", [tenant, user, null, fd(args)], { page: `/platform/tenants/${tenant}` });
+  let r = await edit({ name: "Edited Name", email: "Edited.Admin@Brightwave.demo" });
+  const [row] = q(dbPath, "SELECT name, email FROM users WHERE id = ?", id);
+  t.check(A, "the Super Admin can change the name and sign-in email (stored in lower case)", !!r.result?.ok && row.name === "Edited Name" && row.email === "edited.admin@brightwave.demo", { r: r.result, row });
+  const log = q(dbPath, "SELECT details FROM audit_log WHERE action = 'company_admin.update' ORDER BY id DESC LIMIT 1")[0]?.details ?? "";
+  t.check(A, "the change is in the Platform Audit Log with before and after", log.includes("edit.me@brightwave.demo") && log.includes("edited.admin@brightwave.demo"), log);
+  t.check(A, "a new email signs the person out of their old session", (await them.get("/w")).status !== 200);
+  let ok = true;
+  try { await Client.login(base, "edited.admin@brightwave.demo", PASSWORDS.get("edit.me@brightwave.demo")); } catch (e) { ok = String(e); }
+  t.check(A, "they sign in with the new email and their own password", ok === true, ok);
+
+  r = await edit({ name: "X", email: S.attacker.emails.admin });
+  t.check(A, "an email already used by someone else is refused", /already used/.test(r.result?.error ?? ""), r.result);
+  r = await edit({ name: "", email: "x@y.demo" });
+  t.check(A, "a blank name is refused", !!r.result?.error, r.result);
+  r = await edit({ name: "X", email: "not-an-email" });
+  t.check(A, "an invalid email is refused", !!r.result?.error, r.result);
+  const otherUser = S.attacker.users.admin;
+  const beforeOther = q(dbPath, "SELECT name, email FROM users WHERE id = ?", otherUser)[0];
+  r = await edit({ name: "Hijack", email: "hijack@x.demo" }, sa, T, otherUser);
+  t.check(A, "a user from another company cannot be edited through this company's page",
+    !!r.result?.error && JSON.stringify(q(dbPath, "SELECT name, email FROM users WHERE id = ?", otherUser)[0]) === JSON.stringify(beforeOther), r.result);
+  const admin = await Client.login(base, S.victim.emails.admin);
+  r = await edit({ name: "By Company Admin", email: "cadmin@x.demo" }, admin);
+  t.check(A, "a Company Admin cannot use the Super Admin's edit", q(dbPath, "SELECT name FROM users WHERE id = ?", id)[0].name === "Edited Name", r.status);
 }
