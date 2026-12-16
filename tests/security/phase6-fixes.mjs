@@ -18,7 +18,47 @@ export async function phase6(base, dbPath, S) {
   await h4Lengths(t, base, dbPath, S, rw);
   await h5Dates(t, base, dbPath, S, rw);
   await mediumDuplicates(t, base, dbPath, S, rw);
+  await mediumNumbers(t, base, dbPath, S, rw);
   return t.save();
+}
+
+// ---------------------------------------------------------------- Medium: number limits and validation
+async function mediumNumbers(t, base, dbPath, S, rw) {
+  const A = "Numbers";
+  const admin = await Client.login(base, S.victim.emails.admin);
+  const tid = S.victim.tenantId;
+  // one metric of each numeric kind for this test (created through the normal form)
+  for (const [name, format] of [["Num Pct", "percent"], ["Num ARR", "currency"], ["Num Count", "number"]])
+    await admin.action("createMetricAction", [null, fd({ name, format, kind: "quantitative", direction: "higher", editable_by: "admin" })]);
+  const metric = (name) => q(dbPath, "SELECT id, name FROM metrics WHERE tenant_id = ? AND name = ?", tid, name)[0];
+  const P = metric("Num Pct"), C = metric("Num ARR"), N = metric("Num Count");
+  rw((d) => d.prepare("INSERT OR IGNORE INTO accounts (tenant_id, name) VALUES (?, 'Num Co')").run(tid));
+  const acc = q(dbPath, "SELECT id FROM accounts WHERE tenant_id = ? AND name = 'Num Co'", tid)[0].id;
+  const stored = (m) => q(dbPath, "SELECT value_num n FROM metric_values WHERE account_id = ? AND metric_id = ?", acc, m.id)[0]?.n;
+  const inline = async (m, v) => (await admin.action("updateMetricInlineAction", [acc, m.id, null, fd({ value: v })])).result;
+
+  const refuse = [[P, "250", "percentage above 100"], [P, "-5", "negative percentage"], [C, "-1000", "negative money"], [P, "1e308", "1e308"], [N, "1e13", "a number over a trillion"], [C, "1.200,50", "European 1.200,50"], [C, "1,2", "'1,2'"], [C, "(500)", "accounting (500)"], [N, "Infinity", "Infinity"], [N, "12abc", "'12abc'"]];
+  const notRefused = [];
+  for (const [m, v, label] of refuse) { const r = await inline(m, v); if (!r?.error) notRefused.push(`${label} -> ${JSON.stringify(r)}`); }
+  t.check(A, "out-of-range and misreadable numbers are refused when typed in (10 cases)", notRefused.length === 0, notRefused.join("; ") || refuse.map(([, , l]) => l).join(", "));
+  const r250 = await inline(P, "250");
+  t.check(A, "the message says what the range is", /between 0 and 100%/.test(r250?.error ?? ""), r250?.error);
+  const accept = [[P, "0", 0], [P, "100", 100], [P, "45%", 45], [C, "₹12,00,000", 1200000], [C, "$1,200.50", 1200.5], [C, "Rs. 5,000", 5000], [N, "-30", -30], [N, " 7 ", 7]];
+  const wrong = [];
+  for (const [m, v, want] of accept) { await inline(m, v); if (stored(m) !== want) wrong.push(`${v} -> ${stored(m)}`); }
+  t.check(A, "valid numbers still work: 0%, 100%, 45%, Indian ₹12,00,000, $1,200.50, Rs. 5,000, -30 days overdue", wrong.length === 0, wrong.join("; ") || `${accept.length} values`);
+
+  const r = (await admin.action("importAccountsAction", [{ fileName: "nums.csv", blankClears: false, rows: [
+    { name: "Num Bad Pct", metrics: { [P.id]: { v: 140 } } }, { name: "Num Bad Euro", metrics: { [C.id]: { v: "1.200,50" } } },
+    { name: "Num Half", metrics: { [P.id]: { v: 50 }, [C.id]: { v: "-20" } } }, { name: "Num Good", metrics: { [P.id]: { v: 0.45, w: "45%" }, [C.id]: { v: 2500 } } },
+  ] }])).result;
+  const made = q(dbPath, "SELECT name FROM accounts WHERE tenant_id = ? AND name LIKE 'Num %' AND name != 'Num Co'", tid).map((x) => x.name);
+  t.check(A, "import: a row with any bad number is skipped as a whole (no half-imported account)", made.join() === "Num Good" && (r?.errors ?? []).length === 3, `created: ${made.join(", ")}; ${(r?.errors ?? []).join(" | ").slice(0, 200)}`);
+  const sa = await Client.login(base, SA_EMAIL);
+  const seatAnswers = [];
+  for (const v of ["12abc", "0", "1000000", "-5"]) seatAnswers.push((await sa.action("createTenantAction", [null, fd({ name: `Seat Co ${v}`, admin_name: "x", admin_email: `x${seatAnswers.length}@seat.demo`, seat_limit: v })])).result?.error ?? "accepted");
+  t.check(A, "company seat limit must be a whole number from 1 to 100,000 (no silent '12abc' -> 12)", seatAnswers.every((e) => /Seat limit must be/.test(e)) && q(dbPath, "SELECT COUNT(*) n FROM tenants WHERE name LIKE 'Seat Co%'")[0].n === 0, seatAnswers.join(" | "));
+  rw((d) => { d.prepare("DELETE FROM accounts WHERE tenant_id = ? AND name LIKE 'Num %'").run(tid); d.prepare("DELETE FROM metrics WHERE tenant_id = ? AND name LIKE 'Num %'").run(tid); });
 }
 
 // ---------------------------------------------------------------- Medium: duplicate rows in one import

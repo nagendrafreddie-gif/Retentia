@@ -29,6 +29,30 @@ export function comparatorsFor(f: MetricFormat): Comparator[] {
 
 export type StoredValue = { value_num: number | null; value_text: string | null };
 
+/** Sensible ranges: a percentage is 0-100, money is never negative, any number stays below a trillion. */
+export const NUMBER_LIMITS = { percent: [0, 100], currency: [0, 1e12], number: [-1e12, 1e12] } as const;
+
+/**
+ * A number typed as text. Commas are accepted only as thousands separators, in the international
+ * (1,200,000) or Indian (12,00,000) style; a currency symbol, spaces and a trailing % are ignored.
+ * Anything else that could be misread is refused instead of guessed: 1.200,50 (European decimal
+ * comma would otherwise become 1.2005), 1,2, (500), 1e5.
+ */
+export function parseNumberText(raw: string, label: string): number {
+  const s = raw.trim().replace(/^(rs\.?|inr|usd)\s*/i, "").replace(/[$€£₹\s]/g, "").replace(/%$/, "");
+  const sign = s.startsWith("-") ? -1 : 1;
+  const body = s.replace(/^[-+]/, "");
+  const plain = /^\d+(\.\d+)?$/.test(body) || /^\.\d+$/.test(body);
+  const western = /^\d{1,3}(,\d{3})+(\.\d+)?$/.test(body);
+  const indian = /^\d{1,2}(,\d{2})*,\d{3}(\.\d+)?$/.test(body);
+  if (!plain && !western && !indian) {
+    const hint = /^\d{1,3}(\.\d{3})+,\d+$/.test(body) || /^\d+,\d{1,2}$/.test(body)
+      ? " (a comma as decimal point is not accepted: write 1200.50)" : "";
+    throw new Error(`"${raw.trim()}" is not a valid number for ${label}${hint}`);
+  }
+  return sign * Number(body.replace(/,/g, ""));
+}
+
 /** Parse user / spreadsheet input into a stored value. Returns null for blank, or throws on invalid. */
 export function parseMetricInput(m: Pick<Metric, "format" | "options_json" | "name">, input: unknown, formatted?: string): StoredValue | null {
   if (input === null || input === undefined) return null;
@@ -40,10 +64,12 @@ export function parseMetricInput(m: Pick<Metric, "format" | "options_json" | "na
       // spreadsheet cell formatted as % holds a fraction (0.45 => 45%)
       if (m.format === "percent" && formatted && formatted.trim().endsWith("%")) n = Math.round(n * 100 * 1e6) / 1e6;
     } else {
-      const s = String(input).replace(/[,$€£₹\s]/g, "").replace(/%$/, "");
-      n = Number(s);
+      n = parseNumberText(String(input), m.name);
     }
     if (!Number.isFinite(n)) throw new Error(`"${String(input)}" is not a valid number for ${m.name}`);
+    const [lo, hi] = NUMBER_LIMITS[m.format as "percent" | "number" | "currency"];
+    if (n < lo || n > hi)
+      throw new Error(`${m.name} must be between ${lo.toLocaleString("en-US")} and ${hi.toLocaleString("en-US")}${m.format === "percent" ? "%" : ""} (got ${String(input).trim()})`);
     return { value_num: n, value_text: null };
   }
   if (m.format === "boolean") {

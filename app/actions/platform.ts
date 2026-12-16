@@ -10,6 +10,8 @@ import { applyStarterConfig } from "@/lib/tenant-setup";
 import type { ActionResult, Tenant, User } from "@/lib/types";
 
 const str = (fd: FormData, k: string) => String(fd.get(k) ?? "").trim();
+/** Seat limit: a whole number from 1 to 100,000 (returns an error message otherwise). */
+const seatLimit = (v: string): number | string => (/^\d{1,6}$/.test(v) && +v >= 1 && +v <= 100000 ? +v : "Seat limit must be a whole number from 1 to 100,000.");
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 function slugify(s: string) {
@@ -25,7 +27,8 @@ export async function createTenantAction(_: ActionResult, fd: FormData): Promise
   const ctx = await requireSuper();
   const name = str(fd, "name");
   const plan = str(fd, "plan_tier") || "Starter";
-  const seats = Math.max(1, parseInt(str(fd, "seat_limit") || "10", 10) || 10);
+  const seats = seatLimit(str(fd, "seat_limit") || "10");
+  if (typeof seats === "string") return { error: seats };
   const adminName = str(fd, "admin_name");
   const adminEmail = str(fd, "admin_email").toLowerCase();
   let pw = str(fd, "admin_password");
@@ -58,7 +61,8 @@ export async function updateTenantAction(tenantId: number, _: ActionResult, fd: 
   if (!t) return { error: "Company not found." };
   const name = str(fd, "name") || t.name;
   const plan = str(fd, "plan_tier") || t.plan_tier;
-  const seats = Math.max(1, parseInt(str(fd, "seat_limit"), 10) || t.seat_limit);
+  const seats = str(fd, "seat_limit") ? seatLimit(str(fd, "seat_limit")) : t.seat_limit;
+  if (typeof seats === "string") return { error: seats };
   db().prepare("UPDATE tenants SET name = ?, plan_tier = ?, seat_limit = ? WHERE id = ?").run(name, plan, seats, tenantId);
   audit(ctx, "platform", "tenant.update", { from: { name: t.name, plan: t.plan_tier, seats: t.seat_limit }, to: { name, plan, seats } }, { tenantId });
   revalidatePath("/platform", "layout");

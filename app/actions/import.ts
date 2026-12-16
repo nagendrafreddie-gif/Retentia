@@ -5,6 +5,7 @@ import { requireTenantAdmin } from "@/lib/auth";
 import { audit } from "@/lib/audit";
 import { tenantMetrics, writeMetricValue } from "@/lib/accounts";
 import { recalcAccounts } from "@/lib/scoring";
+import { parseMetricInput } from "@/lib/metric-utils";
 import { syncRenewalCountdown } from "@/lib/renewal-sync";
 import { assertValidParent } from "@/lib/hierarchy";
 import { cleanLabel } from "@/lib/hierarchy-shared";
@@ -76,6 +77,12 @@ export async function importAccountsAction(payload: { fileName: string; rows: Im
         if (r.ownerId != null && !validUsers.has(r.ownerId)) throw new Error("unknown owner");
         if (r.buId != null && !validBus.has(r.buId)) throw new Error("unknown internal business unit");
         const renewal = r.renewal === undefined ? undefined : r.renewal ? toDate(String(r.renewal), payload.dateOrder === "dmy" || payload.dateOrder === "mdy" ? payload.dateOrder : undefined) : null;
+        // every value is checked before anything is written: a row with one bad value is skipped as a whole
+        for (const [mid, cell] of Object.entries(r.metrics ?? {})) {
+          const m = metrics.get(mid);
+          if (!m || cell.v === null || cell.v === undefined || String(cell.v).trim() === "") continue;
+          parseMetricInput(m, cell.v, cell.w);
+        }
         const changes: string[] = [];
         let acc = findAcc.get(t, name) as { id: number; owner_id: number | null; bu_id: number | null; renewal_date: string | null } | undefined;
         const isNew = !acc;
