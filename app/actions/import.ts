@@ -7,7 +7,7 @@ import { tenantMetrics, writeMetricValue } from "@/lib/accounts";
 import { recalcAccounts } from "@/lib/scoring";
 import { assertValidParent } from "@/lib/hierarchy";
 import { cleanLabel } from "@/lib/hierarchy-shared";
-import { formulaError } from "@/lib/text-input";
+import { formulaError, lengthError, TEXT_LIMITS } from "@/lib/text-input";
 
 export interface ImportRow {
   name: string;
@@ -32,6 +32,7 @@ export async function importAccountsAction(payload: { fileName: string; rows: Im
   const t = ctx.tenant.id;
   if (!Array.isArray(payload.rows) || payload.rows.length === 0) return { error: "No rows to import." };
   if (payload.rows.length > 50000) return { error: "Too many rows (max 50,000 per file)." };
+  payload.fileName = String(payload.fileName ?? "").slice(0, TEXT_LIMITS.name);
   const validUsers = new Set((db().prepare("SELECT id FROM users WHERE tenant_id = ?").all(t) as { id: number }[]).map((r) => r.id));
   const validBus = new Set((db().prepare("SELECT id FROM business_units WHERE tenant_id = ?").all(t) as { id: number }[]).map((r) => r.id));
   const metrics = new Map(tenantMetrics(t).map((m) => [String(m.id), m]));
@@ -48,7 +49,12 @@ export async function importAccountsAction(payload: { fileName: string; rows: Im
       const line = i + 2; // header is row 1
       const name = String(r.name ?? "").trim();
       if (!name) { errors.push(`Row ${line}: missing Account Name — skipped`); return; }
+      const shown = name.length > 60 ? name.slice(0, 57) + "…" : name; // keep messages readable
       try {
+        // H4: over-long text is refused, not cut short silently
+        for (const e of [lengthError("Account Name", name), lengthError("Parent Account Name", r.parentName), lengthError("Child segment", r.childSegment, TEXT_LIMITS.segment)])
+          if (e) throw new Error(e);
+        for (const [mid, cell] of Object.entries(r.metrics ?? {})) { const e = lengthError(`Value for ${metrics.get(mid)?.name ?? "a metric"}`, cell?.v, TEXT_LIMITS.name); if (e) throw new Error(e); }
         // H3: a name that starts like a formula would run in Excel when someone opens an export
         if (!findAcc.get(t, name)) { const fe = formulaError("Account Name", name); if (fe) throw new Error(fe); }
         if (r.childSegment) { const fe = formulaError("Child segment", String(r.childSegment).trim()); if (fe) throw new Error(fe); }
@@ -79,12 +85,12 @@ export async function importAccountsAction(payload: { fileName: string; rows: Im
             const c = writeMetricValue(t, acc.id, m, cell.v, ctx.user.id, "import", cell.w);
             if (c) changes.push(c);
           } catch (e) {
-            errors.push(`Row ${line} (${name}): ${(e as Error).message}`);
+            errors.push(`Row ${line} (${shown}): ${(e as Error).message}`);
           }
         }
         done.push({ line, name, id: acc.id, isNew, changes });
       } catch (e) {
-        errors.push(`Row ${line} (${name}): ${(e as Error).message} — skipped`);
+        errors.push(`Row ${line} (${shown}): ${(e as Error).message} — skipped`);
       }
     });
 

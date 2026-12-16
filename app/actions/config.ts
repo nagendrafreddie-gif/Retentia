@@ -2,6 +2,7 @@
 import { revalidatePath } from "next/cache";
 import { db } from "@/lib/db";
 import { requireTenantAdmin } from "@/lib/auth";
+import { fieldLengthError, lengthError } from "@/lib/text-input";
 import { audit } from "@/lib/audit";
 import { recalcTenant } from "@/lib/scoring";
 import { comparatorsFor, isNumericFormat, metricOptions, nodeMetricIds } from "@/lib/metric-utils";
@@ -24,6 +25,7 @@ function readMetricForm(fd: FormData) {
 }
 
 export async function createMetricAction(_: ActionResult, fd: FormData): Promise<ActionResult & { metric?: Metric }> {
+  { const tooLong = fieldLengthError(fd); if (tooLong) return { error: tooLong }; } // H4: no oversized text
   const ctx = await requireTenantAdmin();
   try {
     const m = readMetricForm(fd);
@@ -41,6 +43,7 @@ export async function createMetricAction(_: ActionResult, fd: FormData): Promise
 }
 
 export async function updateMetricAction(metricId: number, _: ActionResult, fd: FormData): Promise<ActionResult> {
+  { const tooLong = fieldLengthError(fd); if (tooLong) return { error: tooLong }; } // H4: no oversized text
   const ctx = await requireTenantAdmin();
   const old = db().prepare("SELECT * FROM metrics WHERE id = ? AND tenant_id = ?").get(metricId, ctx.tenant.id) as Metric | undefined;
   if (!old) return { error: "Metric not found." };
@@ -122,6 +125,8 @@ export async function saveRuleAction(ruleId: number | null, payload: { name: str
   const metrics = new Map((db().prepare("SELECT * FROM metrics WHERE tenant_id = ?").all(t) as Metric[]).map((m) => [m.id, m]));
   try {
     if (!payload.name?.trim()) throw new Error("Rule name is required.");
+    { const e = lengthError("Rule name", payload.name.trim()); if (e) throw new Error(e + "."); }
+    if (JSON.stringify(payload.condition ?? null).length > 20000) throw new Error("This rule has too many conditions.");
     if (!Number.isFinite(payload.points) || Math.abs(payload.points) > 1000) throw new Error("Points must be a number.");
     if (!["none", "yellow", "red"].includes(payload.flag)) throw new Error("Invalid flag.");
     validateNode(payload.condition, metrics);
@@ -167,6 +172,7 @@ export async function toggleRuleAction(ruleId: number) {
 
 // ---------- Company settings ----------
 export async function updateCompanySettingsAction(_: ActionResult, fd: FormData): Promise<ActionResult> {
+  { const tooLong = fieldLengthError(fd); if (tooLong) return { error: tooLong }; } // H4: no oversized text
   const ctx = await requireTenantAdmin();
   const sched = str(fd, "report_schedule");
   if (!["daily", "weekly", "monthly"].includes(sched)) return { error: "Invalid schedule." };

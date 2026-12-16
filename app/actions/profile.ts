@@ -5,6 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { db, DATA_DIR } from "@/lib/db";
 import { requireCtx, type Ctx } from "@/lib/auth";
+import { fieldLengthError } from "@/lib/text-input";
 import { audit } from "@/lib/audit";
 import { normalizeCountry } from "@/lib/countries";
 import { AVATAR_MAX_BYTES, GENDERS, UPLOAD_FILE_RE, UPLOAD_PREFIX, isPresetAvatar } from "@/lib/avatars";
@@ -86,6 +87,7 @@ function isoDate(v: string, label: string, opts: { past?: boolean } = {}): strin
 
 /** The signed-in user's own personal & employment details. Reporting manager stays admin-managed. */
 export async function updateOwnProfileAction(_: ActionResult, fd: FormData): Promise<ActionResult> {
+  { const tooLong = fieldLengthError(fd); if (tooLong) return { error: tooLong }; } // H4: no oversized text
   const ctx = await requireCtx();
   const u = ctx.user;
   try {

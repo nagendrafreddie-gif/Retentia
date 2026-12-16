@@ -2,6 +2,7 @@
 import { revalidatePath } from "next/cache";
 import { db, tx } from "@/lib/db";
 import { hashPassword, requireTenantAdmin, tempPassword, type TenantCtx } from "@/lib/auth";
+import { fieldLengthError, TEXT_LIMITS } from "@/lib/text-input";
 import { PASSWORD_POLICY_MESSAGE, passwordPolicyError } from "@/lib/password-policy";
 import { audit } from "@/lib/audit";
 import { subtreeUserIds } from "@/lib/scope";
@@ -35,9 +36,12 @@ function tenantUser(ctx: TenantCtx, id: number): User {
 
 // ---------- Roles & Business Units ----------
 export async function createLookupAction(kind: "roles" | "business_units", _: ActionResult, fd: FormData): Promise<ActionResult> {
+  { const tooLong = fieldLengthError(fd, { name: TEXT_LIMITS.long }); if (tooLong) return { error: tooLong }; } // H4: no oversized text
   const ctx = await requireTenantAdmin();
   const names = str(fd, "name").split(/[\n,]/).map((s) => s.trim()).filter(Boolean);
   if (!names.length) return { error: "Enter a name." };
+  if (names.some((n) => n.length > TEXT_LIMITS.name)) return { error: `Each name can be at most ${TEXT_LIMITS.name} characters.` };
+  if (names.length > 100) return { error: "Add at most 100 at a time." };
   const ins = db().prepare(`INSERT OR IGNORE INTO ${kind} (tenant_id, name) VALUES (?, ?)`);
   let n = 0;
   tx(() => names.forEach((name) => { n += ins.run(ctx.tenant.id, name).changes; }));
@@ -47,6 +51,7 @@ export async function createLookupAction(kind: "roles" | "business_units", _: Ac
 }
 
 export async function renameLookupAction(kind: "roles" | "business_units", id: number, _: ActionResult, fd: FormData): Promise<ActionResult> {
+  { const tooLong = fieldLengthError(fd); if (tooLong) return { error: tooLong }; } // H4: no oversized text
   const ctx = await requireTenantAdmin();
   const name = str(fd, "name");
   if (!name) return { error: "Name required." };
@@ -89,9 +94,12 @@ function buFields(ctx: TenantCtx, fd: FormData) {
 
 /** Create one or more units (comma separated) at the top level or under a parent, with optional country / sector. */
 export async function createBuAction(_: ActionResult, fd: FormData): Promise<ActionResult> {
+  { const tooLong = fieldLengthError(fd, { name: TEXT_LIMITS.long }); if (tooLong) return { error: tooLong }; } // H4: no oversized text
   const ctx = await requireTenantAdmin();
   const names = str(fd, "name").split(/[\n,]/).map((s) => s.trim()).filter(Boolean);
   if (!names.length) return { error: "Enter a name." };
+  if (names.some((n) => n.length > TEXT_LIMITS.name)) return { error: `Each name can be at most ${TEXT_LIMITS.name} characters.` };
+  if (names.length > 100) return { error: "Add at most 100 at a time." };
   let f: ReturnType<typeof buFields>;
   try { f = buFields(ctx, fd); } catch (e) { return { error: (e as Error).message }; }
   const ins = db().prepare("INSERT OR IGNORE INTO business_units (tenant_id, name, parent_bu_id, country, industry_sector) VALUES (?, ?, ?, ?, ?)");
@@ -105,6 +113,7 @@ export async function createBuAction(_: ActionResult, fd: FormData): Promise<Act
 }
 
 export async function updateBuAction(id: number, _: ActionResult, fd: FormData): Promise<ActionResult> {
+  { const tooLong = fieldLengthError(fd); if (tooLong) return { error: tooLong }; } // H4: no oversized text
   const ctx = await requireTenantAdmin();
   const t = ctx.tenant.id;
   const cur = db().prepare("SELECT * FROM business_units WHERE id = ? AND tenant_id = ?").get(id, t) as
@@ -138,6 +147,7 @@ function wouldCycle(ctx: TenantCtx, userId: number, managerId: number | null) {
 }
 
 export async function createUserAction(_: ActionResult, fd: FormData): Promise<ActionResult> {
+  { const tooLong = fieldLengthError(fd); if (tooLong) return { error: tooLong }; } // H4: no oversized text
   const ctx = await requireTenantAdmin();
   const name = str(fd, "name");
   const email = str(fd, "email").toLowerCase();
@@ -168,6 +178,7 @@ export async function createUserAction(_: ActionResult, fd: FormData): Promise<A
 }
 
 export async function updateUserAction(userId: number, _: ActionResult, fd: FormData): Promise<ActionResult> {
+  { const tooLong = fieldLengthError(fd); if (tooLong) return { error: tooLong }; } // H4: no oversized text
   const ctx = await requireTenantAdmin();
   try {
     const u = tenantUser(ctx, userId);
@@ -204,6 +215,7 @@ export async function updateUserAction(userId: number, _: ActionResult, fd: Form
 }
 
 export async function setUserGrantsAction(userId: number, _: ActionResult, fd: FormData): Promise<ActionResult> {
+  { const tooLong = fieldLengthError(fd); if (tooLong) return { error: tooLong }; } // H4: no oversized text
   const ctx = await requireTenantAdmin();
   const u = tenantUser(ctx, userId);
   const buIds = fd.getAll("bu_ids").map(Number).filter((id) => ownedId(ctx, "business_units", id));
@@ -250,6 +262,7 @@ export async function resetUserPasswordAction(userId: number, _: ActionResult): 
 
 /** One-click offboarding: move book of business + direct reports (+ optionally access grants) to a successor, then disable. */
 export async function offboardUserAction(userId: number, _: ActionResult, fd: FormData): Promise<ActionResult> {
+  { const tooLong = fieldLengthError(fd); if (tooLong) return { error: tooLong }; } // H4: no oversized text
   const ctx = await requireTenantAdmin();
   const u = tenantUser(ctx, userId);
   const toId = Number(fd.get("to_user_id"));

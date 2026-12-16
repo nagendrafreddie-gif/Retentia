@@ -10,7 +10,7 @@ import { recalcAccount, recalcTenant } from "@/lib/scoring";
 import type { Account, ActionResult } from "@/lib/types";
 import { assertValidParent, type ParentRef } from "@/lib/hierarchy";
 import { cleanLabel } from "@/lib/hierarchy-shared";
-import { formulaError } from "@/lib/text-input";
+import { fieldLengthError, formulaError } from "@/lib/text-input";
 
 const str = (fd: FormData, k: string) => String(fd.get(k) ?? "").trim();
 const accName = (t: number, id: number) => (db().prepare("SELECT name FROM accounts WHERE id = ? AND tenant_id = ?").get(id, t) as { name: string } | undefined)?.name ?? `#${id}`;
@@ -29,6 +29,7 @@ function normDate(s: string): string | null {
 
 /** Create (accountId = null) or edit an account incl. metric values. */
 export async function saveAccountAction(accountId: number | null, _: ActionResult, fd: FormData): Promise<ActionResult> {
+  { const tooLong = fieldLengthError(fd); if (tooLong) return { error: tooLong }; } // H4: no oversized text
   const ctx = await requireTenant();
   const t = ctx.tenant.id;
   const manage = canManageAccounts(ctx);
@@ -139,6 +140,7 @@ export async function saveAccountAction(accountId: number | null, _: ActionResul
 
 /** Inline single-metric update from Account Detail. */
 export async function updateMetricInlineAction(accountId: number, metricId: number, _: ActionResult, fd: FormData): Promise<ActionResult> {
+  { const tooLong = fieldLengthError(fd); if (tooLong) return { error: tooLong }; } // H4: no oversized text
   const ctx = await requireTenant();
   const t = ctx.tenant.id;
   if (!canSeeAccount(ctx, accountId)) return { error: "Account not found." };

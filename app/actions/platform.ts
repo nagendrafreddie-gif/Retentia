@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { db, tx } from "@/lib/db";
 import { hashPassword, requireSuper, setImpersonation, tempPassword } from "@/lib/auth";
+import { fieldLengthError } from "@/lib/text-input";
 import { audit } from "@/lib/audit";
 import { PASSWORD_POLICY_MESSAGE, passwordPolicyError } from "@/lib/password-policy";
 import { applyStarterConfig } from "@/lib/tenant-setup";
@@ -20,6 +21,7 @@ function activeSeats(tenantId: number) {
 }
 
 export async function createTenantAction(_: ActionResult, fd: FormData): Promise<ActionResult> {
+  { const tooLong = fieldLengthError(fd); if (tooLong) return { error: tooLong }; } // H4: no oversized text
   const ctx = await requireSuper();
   const name = str(fd, "name");
   const plan = str(fd, "plan_tier") || "Starter";
@@ -50,6 +52,7 @@ export async function createTenantAction(_: ActionResult, fd: FormData): Promise
 }
 
 export async function updateTenantAction(tenantId: number, _: ActionResult, fd: FormData): Promise<ActionResult> {
+  { const tooLong = fieldLengthError(fd); if (tooLong) return { error: tooLong }; } // H4: no oversized text
   const ctx = await requireSuper();
   const t = db().prepare("SELECT * FROM tenants WHERE id = ?").get(tenantId) as Tenant | undefined;
   if (!t) return { error: "Company not found." };
@@ -74,6 +77,7 @@ export async function setTenantStatusAction(tenantId: number, status: "active" |
 }
 
 export async function createCompanyAdminAction(tenantId: number, _: ActionResult, fd: FormData): Promise<ActionResult> {
+  { const tooLong = fieldLengthError(fd); if (tooLong) return { error: tooLong }; } // H4: no oversized text
   const ctx = await requireSuper();
   const name = str(fd, "name");
   const email = str(fd, "email").toLowerCase();
@@ -95,6 +99,7 @@ function tenantUser(tenantId: number, userId: number) {
 }
 
 export async function setCompanyAdminFlagAction(tenantId: number, _: ActionResult, fd: FormData): Promise<ActionResult> {
+  { const tooLong = fieldLengthError(fd); if (tooLong) return { error: tooLong }; } // H4: no oversized text
   const ctx = await requireSuper();
   const userId = Number(fd.get("user_id"));
   const on = fd.get("on") === "1";
@@ -140,6 +145,7 @@ export async function inspectTenantAction(tenantId: number) {
 }
 
 export async function updatePlatformSettingsAction(_: ActionResult, fd: FormData): Promise<ActionResult> {
+  { const tooLong = fieldLengthError(fd); if (tooLong) return { error: tooLong }; } // H4: no oversized text
   const ctx = await requireSuper();
   const brand = str(fd, "brand_name");
   const domain = str(fd, "brand_domain").toLowerCase();

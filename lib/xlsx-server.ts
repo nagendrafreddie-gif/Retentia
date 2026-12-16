@@ -1,13 +1,14 @@
 import "server-only";
 import * as XLSX from "@e965/xlsx";
-import { csvSafe } from "./text-input";
+import { csvSafe, excelSafe } from "./text-input";
 
 export function xlsxResponse(sheets: Record<string, Record<string, unknown>[] | unknown[][]>, filename: string, headersFor?: Record<string, string[]>) {
   const wb = XLSX.utils.book_new();
   for (const [name, rows] of Object.entries(sheets)) {
     let ws: XLSX.WorkSheet;
-    if (rows.length && Array.isArray(rows[0])) ws = XLSX.utils.aoa_to_sheet(rows as unknown[][]);
-    else if (rows.length) ws = XLSX.utils.json_to_sheet(rows as Record<string, unknown>[]);
+    // H4: a cell over Excel's 32,767-character limit would make the whole export fail: shorten it
+    if (rows.length && Array.isArray(rows[0])) ws = XLSX.utils.aoa_to_sheet((rows as unknown[][]).map((r) => r.map(excelSafe)));
+    else if (rows.length) ws = XLSX.utils.json_to_sheet((rows as Record<string, unknown>[]).map((r) => Object.fromEntries(Object.entries(r).map(([k, v]) => [k, excelSafe(v)]))));
     else ws = XLSX.utils.aoa_to_sheet([headersFor?.[name] ?? ["(no rows)"]]);
     XLSX.utils.book_append_sheet(wb, ws, name.slice(0, 31));
   }

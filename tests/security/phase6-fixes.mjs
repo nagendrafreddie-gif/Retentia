@@ -14,7 +14,53 @@ export async function phase6(base, dbPath, S) {
   await mfaSuperAdmin(t, base, dbPath, S, rw);
   await h6Headers(t, base, S);
   await h3Formulas(t, base, dbPath, S, rw);
+  await h4Lengths(t, base, dbPath, S, rw);
   return t.save();
+}
+
+// ---------------------------------------------------------------- H4: length limits on text
+async function h4Lengths(t, base, dbPath, S, rw) {
+  const A = "H4 lengths";
+  const admin = await Client.login(base, S.victim.emails.admin);
+  const tid = S.victim.tenantId;
+  const count = (sql, ...p) => q(dbPath, sql, ...p)[0].n;
+  const long = (n) => "L".repeat(n);
+
+  let r = await admin.action("importAccountsAction", [{ fileName: "h4.csv", blankClears: false, rows: [
+    { name: long(100000), metrics: {} }, { name: long(201), metrics: {} }, { name: "H4 Exactly 200 " + long(185), metrics: {} },
+    { name: "H4 Long Segment", parentName: "H4 Exactly 200 " + long(185), childSegment: long(61), metrics: {} },
+  ] }]);
+  const errs = r.result?.errors ?? [];
+  t.check(A, "import refuses names over 200 characters (100,000 and 201) and segments over 60, with a reason", r.result?.created === 1 && errs.filter((e) => /too long/.test(e)).length === 3, `${r.result?.created} created; ${errs[0]?.slice(0, 120) ?? `HTTP ${r.status} ${r.text.slice(0, 300)}`}`);
+  t.check(A, "a 200-character name is still accepted", count("SELECT COUNT(*) n FROM accounts WHERE tenant_id = ? AND length(name) = 200", tid) >= 1);
+  t.check(A, "nothing is silently cut short (the refused row is not created at any length)", count("SELECT COUNT(*) n FROM accounts WHERE tenant_id = ? AND name = 'H4 Long Segment'", tid) === 0);
+
+  const forms = [
+    ["account form", "saveAccountAction", [null, null, fd({ name: long(5000) })]],
+    ["new user form", "createUserAction", [null, fd({ name: long(5000), email: "h4@brightwave.demo" })]],
+    ["new user e-mail", "createUserAction", [null, fd({ name: "H4", email: long(300) + "@x.demo" })]],
+    ["role name", "createLookupAction", ["roles", null, fd({ name: long(300) })]],
+    ["business unit", "createBuAction", [null, fd({ name: long(3000) })]],
+    ["metric description", "createMetricAction", [null, fd({ name: "H4 metric", format: "number", description: long(2500) })]],
+    ["company settings", "updateCompanySettingsAction", [null, fd({ name: long(1000) })]],
+    ["own profile", "updateOwnProfileAction", [null, fd({ name: long(1000) })]],
+  ];
+  const results = [];
+  for (const [label, action, args] of forms) {
+    const x = await admin.action(action, args);
+    results.push([label, /too long|at most/.test(x.result?.error ?? "")]);
+  }
+  t.check(A, "every form refuses over-long text with a clear message", results.every(([, ok]) => ok), results.filter(([, ok]) => !ok).map(([l]) => l).join(", ") || `${results.length} forms checked`);
+  r = await admin.action("saveRuleAction", [null, { name: long(1000), points: 5, flag: "none", active: true, condition: { type: "group", op: "AND", children: [] } }]);
+  t.check(A, "scoring-rule names are limited too", /too long/.test(r.result?.error ?? ""), JSON.stringify(r.result)?.slice(0, 120));
+  t.check(A, "no over-long text reached the database", count("SELECT COUNT(*) n FROM accounts WHERE length(name) > 200") === 0 && count("SELECT COUNT(*) n FROM users WHERE length(name) > 200") === 0 && count("SELECT COUNT(*) n FROM roles WHERE length(name) > 200") === 0);
+
+  // a 100,000-character name saved before this fix must not break the exports
+  rw((d) => d.prepare("INSERT INTO accounts (tenant_id, name) VALUES (?, ?)").run(tid, "Legacy " + long(100000)));
+  const ex = await admin.get("/api/accounts/export"), dg = await admin.get("/api/digest/export");
+  const cell = Object.values((await import("./lib.mjs")).XLSX.read(ex.body).Sheets.Accounts).find((c) => typeof c?.v === "string" && c.v.startsWith("Legacy L"));
+  t.check(A, "Excel exports still work with an over-long name saved earlier (shortened, marked as truncated)", ex.status === 200 && dg.status === 200 && !!cell && cell.v.length <= 32767 && /truncated/.test(cell.v), `accounts HTTP ${ex.status}, digest HTTP ${dg.status}, cell ${cell?.v.length ?? 0} chars`);
+  rw((d) => d.prepare("DELETE FROM accounts WHERE tenant_id = ? AND (name LIKE 'Legacy L%' OR name LIKE 'H4 %')").run(tid));
 }
 
 // ---------------------------------------------------------------- H3: spreadsheet formula injection

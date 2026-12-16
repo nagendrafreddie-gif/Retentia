@@ -6,6 +6,7 @@ import {
   setImpersonation, setSessionStage, STAGE_PATH, verifyPassword,
 } from "@/lib/auth";
 import { verifyTotp } from "@/lib/totp";
+import { fieldLengthError } from "@/lib/text-input";
 import { audit } from "@/lib/audit";
 import { auditLogin, clientInfo, LOGIN_LIMITS, lockedMinutes, recordFailure, recordSuccess } from "@/lib/login-guard";
 import { passwordPolicyError } from "@/lib/password-policy";
@@ -84,6 +85,7 @@ const homeFor = (user: User) => (user.is_super_admin ? "/platform" : "/w");
 export type StepResult = { ok?: string; error?: string; redirectTo?: string } | null;
 
 export async function setNewPasswordAction(_: StepResult, fd: FormData): Promise<StepResult> {
+  { const tooLong = fieldLengthError(fd); if (tooLong) return { error: tooLong }; } // H4: no oversized text
   const pending = await getPendingSession("password");
   if (!pending) return { error: "Your sign-in has expired. Please sign in again.", redirectTo: "/login" };
   const next = String(fd.get("next") || "");
@@ -152,6 +154,7 @@ export async function exitImpersonationAction() {
 }
 
 export async function changeOwnPasswordAction(_: ActionResult, fd: FormData): Promise<ActionResult> {
+  { const tooLong = fieldLengthError(fd); if (tooLong) return { error: tooLong }; } // H4: no oversized text
   const ctx = await requireCtx();
   const current = String(fd.get("current") || "");
   const next = String(fd.get("next") || "");
