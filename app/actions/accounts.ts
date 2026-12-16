@@ -184,3 +184,42 @@ export async function recalcAllAction(_: ActionResult): Promise<ActionResult> {
   revalidatePath("/w", "layout");
   return { ok: r.background ? `Recalculated: ${rescoreMessage(r)}` : `Recalculated ${r.count} account(s).` };
 }
+
+/**
+ * Downsizing / restructuring (OBS-0007): reassign several selected accounts to one owner at once.
+ * Same rules as editing one account: the actor must manage accounts, see each one, and may only
+ * assign owners in their own team (Company Admins: anyone active).
+ */
+export async function bulkReassignAccountsAction(_: ActionResult, fd: FormData): Promise<ActionResult> {
+  const ctx = await requireTenant();
+  if (!canManageAccounts(ctx)) return { error: "You don't have permission to reassign accounts." };
+  const t = ctx.tenant.id;
+  const ids = [...new Set(fd.getAll("ids").map((v) => Number(v)).filter((n) => Number.isInteger(n) && n > 0))];
+  if (!ids.length) return { error: "Tick the accounts to reassign first." };
+  if (ids.length > 5000) return { error: "Reassign at most 5,000 accounts at a time." };
+  const ownerId = Number(str(fd, "owner_id"));
+  if (!assignableOwners(ctx).some((o) => o.id === ownerId)) return { error: "Choose a new owner from your team." };
+  if (ids.some((id) => !canSeeAccount(ctx, id))) return { error: "Some of the selected accounts are outside your view." };
+  const cascade = str(fd, "cascade_children") === "1";
+  const moved: { id: number; from: number | null }[] = [];
+  tx(() => {
+    const get = db().prepare("SELECT id, owner_id FROM accounts WHERE id = ? AND tenant_id = ?");
+    const set = db().prepare("UPDATE accounts SET owner_id = ?, updated_at = datetime('now') WHERE id = ? AND tenant_id = ?");
+    const kids = db().prepare("SELECT id, owner_id FROM accounts WHERE tenant_id = ? AND parent_account_id = ? AND owner_id IS ?");
+    const done = new Set<number>();
+    for (const id of ids) {
+      const a = get.get(id, t) as { id: number; owner_id: number | null } | undefined;
+      if (!a || done.has(id)) continue;
+      if (a.owner_id !== ownerId) { set.run(ownerId, id, t); moved.push({ id, from: a.owner_id }); }
+      done.add(id);
+      if (cascade) for (const k of kids.all(t, id, a.owner_id) as { id: number; owner_id: number | null }[]) {
+        if (done.has(k.id) || k.owner_id === ownerId) continue;
+        set.run(ownerId, k.id, t); moved.push({ id: k.id, from: k.owner_id }); done.add(k.id);
+      }
+    }
+  });
+  const to = nm("users", ownerId);
+  for (const m of moved) audit(ctx, "company", "account.update", `Owner: ${nm("users", m.from)} → ${to} (bulk reassignment)`, { accountId: m.id });
+  revalidatePath("/w", "layout");
+  return { ok: moved.length ? `Reassigned ${moved.length} account(s) to ${to}.` : `Nothing to change: they already belong to ${to}.` };
+}

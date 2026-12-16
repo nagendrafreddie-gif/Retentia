@@ -53,15 +53,15 @@ export function PasswordInput({
 type Act = (prev: ActionResult, fd: FormData) => Promise<ActionResult>;
 
 export function ActionForm({
-  action, children, className, resetOnSuccess = false,
-}: { action: Act; children: React.ReactNode; className?: string; resetOnSuccess?: boolean }) {
+  action, children, className, resetOnSuccess = false, id,
+}: { action: Act; children: React.ReactNode; className?: string; resetOnSuccess?: boolean; id?: string }) {
   const [state, formAction] = useActionState(action, null);
   const ref = useRef<HTMLFormElement>(null);
   useEffect(() => {
     if (resetOnSuccess && state?.ok) ref.current?.reset();
   }, [state, resetOnSuccess]);
   return (
-    <form ref={ref} action={formAction} className={className}>
+    <form ref={ref} id={id} action={formAction} className={className}>
       {children}
       {state?.error && <p className="mt-2 text-sm text-rose-600">{state.error}</p>}
       {state?.ok && <p className="mt-2 text-sm text-emerald-700 whitespace-pre-wrap">{state.ok}</p>}

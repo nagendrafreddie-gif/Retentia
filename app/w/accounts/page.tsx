@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { FilterBar } from "@/components/filter-bar";
+import { BulkReassignBar, SelectAllAccounts } from "@/components/bulk-reassign";
 import { requireTenant } from "@/lib/auth";
 import { lookups, metricLites, parentFamilies, parentOptions, renewalDays, scopedAccounts, valuesByAccount, type AccountFilters, type AccountRow } from "@/lib/queries";
 import { statusFromParam, statusLabel } from "@/lib/status";
@@ -117,10 +118,13 @@ export default async function AccountsPage({ searchParams }: { searchParams: Pro
       {rows.length === 0 ? (
         <Empty>No accounts match.</Empty>
       ) : (
+        <>
+        {manage && <BulkReassignBar owners={assignableOwners(ctx).map((o) => ({ id: o.id, name: o.name }))} />}
         <div className="card overflow-x-auto p-0">
           <table className="table">
             <thead>
               <tr>
+                {manage && <th className="w-8"><SelectAllAccounts /></th>}
                 <th>Account</th><th>Health</th><th>Owner</th><th>Internal unit</th><th>Renewal</th>
                 {rollup && <th className="whitespace-nowrap">Family roll-up</th>}
                 {metrics.map((m) => <th key={m.id} className="whitespace-nowrap">{m.name}</th>)}
@@ -131,6 +135,7 @@ export default async function AccountsPage({ searchParams }: { searchParams: Pro
                 const fam = famRows?.get(r.id);
                 return (
                   <tr key={r.id} className={`hover:bg-slate-50 ${nested ? "bg-slate-50/40" : ""}`}>
+                    {manage && <td><input type="checkbox" name="ids" value={r.id} form="bulk-reassign" aria-label={`Select ${r.name}`} /></td>}
                     <td className="whitespace-nowrap" style={nested ? { paddingLeft: 32 } : undefined}>
                       {nested && <span className="mr-1 text-slate-300" aria-hidden="true">↳</span>}
                       <Link className="link font-medium" href={`/w/accounts/${r.id}`}>{r.name}</Link>
@@ -162,6 +167,7 @@ export default async function AccountsPage({ searchParams }: { searchParams: Pro
             </tbody>
           </table>
         </div>
+        </>
       )}
     </div>
   );

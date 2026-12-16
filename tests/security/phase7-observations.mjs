@@ -33,6 +33,7 @@ export async function phase7(base, dbPath, S) {
     await obs0009Retention(t, base, dbPath, S);
     await obs0007PlanTiers(t, base, dbPath, page);
     await obs0008DeleteUser(t, base, dbPath, S, page);
+    await obs0007BulkReassign(t, base, dbPath, S, page);
     await obs0001Recovery(t, base, dbPath); // last: it changes the Super Admin's password and authenticator
   } finally {
     await browser.close();
@@ -437,4 +438,43 @@ async function obs0008DeleteUser(t, base, dbPath, S, page) {
   t.check(A, "their sessions end", (await marioSession.get("/w")).status !== 200);
   t.check(A, "the people and accounts they handed over are untouched",
     q(dbPath, "SELECT owner_id FROM accounts WHERE id = ?", acc)[0]?.owner_id === S.victim.users.csm1 && q(dbPath, "SELECT 1 FROM users WHERE id = ?", Y).length === 1);
+}
+
+// ---------------------------------------------------------------- OBS-0007 (downsizing): select accounts and reassign them together
+async function obs0007BulkReassign(t, base, dbPath, S, page) {
+  const A = "OBS-0007 bulk reassign";
+  const T = S.victim.tenantId, U = S.victim.users;
+  const owned = (uid) => q(dbPath, "SELECT id, name FROM accounts WHERE tenant_id = ? AND owner_id = ? ORDER BY id", T, uid);
+  const two = owned(U.csm2).slice(0, 2);
+  if (two.length < 2) return t.check(A, "setup: csm2 owns two accounts", false);
+
+  const p = await page(S.victim.emails.admin);
+  await p.goto(base + "/w/accounts");
+  for (const a of two) await p.check(`input[name="ids"][value="${a.id}"]`);
+  const label = await p.textContent('#bulk-reassign span[aria-live]');
+  await p.selectOption("#bulk-owner", String(U.csm1));
+  await p.click('#bulk-reassign button[type="submit"]');
+  await p.waitForSelector("#bulk-reassign p.text-emerald-700", { timeout: 10000 }).catch(() => null);
+  const msg = await p.textContent("#bulk-reassign").catch(() => "");
+  const nowOwners = q(dbPath, `SELECT owner_id FROM accounts WHERE id IN (${two.map((a) => a.id).join(",")})`).map((x) => x.owner_id);
+  t.check(A, "an admin ticks accounts, picks a new owner and reassigns them in one go",
+    label.includes("2 selected") && nowOwners.every((o) => o === U.csm1) && /Reassigned 2 account/.test(msg), { label, msg, nowOwners });
+  t.check(A, "each moved account gets an audit entry",
+    q(dbPath, `SELECT COUNT(*) n FROM audit_log WHERE action = 'account.update' AND details LIKE '%bulk reassignment%' AND account_id IN (${two.map((a) => a.id).join(",")})`)[0].n === 2);
+
+  // CSMs (no team) don't get it; outsiders and other companies are refused
+  // (csm1 has a direct report after the OBS-0008 test, so csm2 is the plain CSM here)
+  const csmPage = await page(S.victim.emails.csm2);
+  await csmPage.goto(base + "/w/accounts");
+  t.check(A, "a CSM without a team sees no reassign tick boxes", (await csmPage.locator('input[name="ids"]').count()) === 0);
+  const ids = two.map((a) => String(a.id));
+  const act = (who, owner) => who.action("bulkReassignAccountsAction", [null, fd({ ids, owner_id: String(owner) })], { page: "/w/accounts" });
+  let r = await act(await Client.login(base, S.victim.emails.csm2), U.csm2);
+  t.check(A, "a CSM cannot call it directly", /permission/.test(r.result?.error ?? "") && q(dbPath, `SELECT owner_id FROM accounts WHERE id = ?`, two[0].id)[0].owner_id === U.csm1, r.result);
+  r = await act(await Client.login(base, S.attacker.emails.admin), S.attacker.users.admin);
+  t.check(A, "another company's admin cannot reassign these accounts", !!r.result?.error && q(dbPath, `SELECT owner_id FROM accounts WHERE id = ?`, two[0].id)[0].owner_id === U.csm1, r.result);
+  r = await act(await Client.login(base, S.victim.emails.director), U.admin);
+  t.check(A, "a manager can only hand accounts to people in their own team", /your team/.test(r.result?.error ?? ""), r.result);
+  r = await act(await Client.login(base, S.victim.emails.director), U.csm2);
+  t.check(A, "a manager can reassign within their team", !!r.result?.ok && q(dbPath, `SELECT owner_id FROM accounts WHERE id = ?`, two[0].id)[0].owner_id === U.csm2, r.result);
 }
