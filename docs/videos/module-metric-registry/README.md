@@ -58,7 +58,7 @@ Everything shown is the product as built (`app/w/admin/metrics/page.tsx`, `compo
 - Demo tenant **Acme Cloud Corp** (fictional). Company Admin **Daniel Ortiz** (`daniel.ortiz@acmecloud.demo`). The
   walkthrough ran against a scratch copy of `data/retentia.db` on a separate server (`:3310`); the live database was only
   ever opened read-only, the live server on `:3000` was not touched, and no app code was changed. In the copy only:
-  Daniel got the demo password `Demo@2026`, his profile was set to how Module 1 leaves it, and all sessions were cleared.
+  Daniel got the demo password (from DEMO_PASSWORD), his profile was set to how Module 1 leaves it, and all sessions were cleared.
   The new metric, its edit and order, the refused delete and Redwood Clinics' two updates were all made on camera by the
   real app.
 - Voice: Microsoft Edge neural TTS, `en-US-JennyNeural`, speaking rate -9% (same as the other modules). "Acme" is sent to

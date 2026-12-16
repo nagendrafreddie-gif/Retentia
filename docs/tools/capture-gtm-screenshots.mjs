@@ -11,7 +11,7 @@ import fs from "node:fs";
 import path from "node:path";
 
 const BASE = process.env.BASE_URL || "http://localhost:3000";
-const PW = process.env.DEMO_PASSWORD || "Demo@2026";
+const PW = (process.env.DEMO_PASSWORD ?? (() => { throw new Error("Set DEMO_PASSWORD: there are no built-in demo passwords any more"); })());
 const OUT = path.join(process.cwd(), "docs", "screenshots", "workspace");
 fs.mkdirSync(OUT, { recursive: true });
 

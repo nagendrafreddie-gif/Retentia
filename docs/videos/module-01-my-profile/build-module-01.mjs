@@ -29,7 +29,7 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const APP = path.resolve(HERE, "../../..");
 const BASE = (process.env.BASE_URL || "").replace(/\/$/, "");
 const EMAIL = process.env.DEMO_EMAIL || "daniel.ortiz@acmecloud.demo";
-const PASSWORD = process.env.DEMO_PASSWORD || "Demo@2026";
+const PASSWORD = (process.env.DEMO_PASSWORD ?? (() => { throw new Error("Set DEMO_PASSWORD: there are no built-in demo passwords any more"); })());
 const NEW_PASSWORD = process.env.NEW_PASSWORD || "Acme@Secure2027";
 const VOICE = process.env.VOICE || "en-US-JennyNeural";
 const RATE = process.env.RATE || "-9%";

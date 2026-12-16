@@ -56,7 +56,7 @@ Everything shown is the product as built (`app/w/admin/org/page.tsx`, `app/actio
 - Demo tenant **Acme Cloud Corp** (fictional). Company Admin **Daniel Ortiz** (`daniel.ortiz@acmecloud.demo`), CSM
   **Marcus Webb** (`marcus.webb@acmecloud.demo`). The walkthrough ran against a scratch copy of `data/retentia.db` on a
   separate server (`:3300`); the live database was only ever opened read-only, and no app code was changed. In the copy
-  only: Daniel and Marcus got the demo password `Demo@2026`, Daniel's profile was set to how Module 1 leaves it, and all
+  only: Daniel and Marcus got the demo password (from DEMO_PASSWORD), Daniel's profile was set to how Module 1 leaves it, and all
   sessions were cleared. The new unit, the country, the account move, the roles and Marcus's grant were all made on
   camera by the real app.
 - Voice: Microsoft Edge neural TTS, `en-US-JennyNeural`, speaking rate -9% (same as the other modules). "Acme" is sent to

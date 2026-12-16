@@ -22,7 +22,7 @@ Starts with a 2-second fade straight into Scene 1 (room for your own spoken intr
 - Demo tenant **Acme Cloud Corp** (fictional), signed in as **Daniel Ortiz**, Company Admin
   (`daniel.ortiz@acmecloud.demo`). The walkthrough ran against a scratch copy of `data/retentia.db`
   on a separate server (`:3100`); the live database was only ever opened read-only.
-  In the copy, Daniel's password was set to the demo password `Demo@2026` and his profile was cleared so the
+  In the copy, Daniel's password was set to the demo password (from DEMO_PASSWORD) and his profile was cleared so the
   video starts from initials and empty fields. The video then changes his password (in the copy) to `Acme@Secure2027`.
 - Voice: Microsoft Edge neural TTS, `en-US-JennyNeural`, speaking rate -9%.
 - Picture: Playwright drives Chromium at 1920x1080; frames come from the DevTools screencast (JPEG q95,

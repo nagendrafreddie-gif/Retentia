@@ -25,7 +25,7 @@ This manual is the operating reference for the person who runs the Retentia plat
 | Sign-in page | `http://localhost:3000/login` |
 | Platform Console | `/platform` (Companies), `/platform/tenants/[id]`, `/platform/audit`, `/platform/settings` |
 | Client workspace | `/w` and `/w/admin/...` |
-| Seeded Super Admin | `superadmin@platform.io` / `ChangeMe@2026` (change it after first sign-in) |
+| Seeded Super Admin | `superadmin@platform.io`; password from `SUPERADMIN_PASSWORD`, or a one-time password printed once at first start (a new password and an authenticator app are required at first sign-in) |
 | Database file | `data/retentia.db` (+ `retentia.db-wal`, `retentia.db-shm`), override with `RETENTIA_DB_PATH` |
 | Uploaded profile photos | `data/uploads/avatars/` (always beside the database file) |
 | Idle timeout | 10 minutes, sliding (`SESSION_TTL_SECONDS = 600`) |
@@ -640,7 +640,7 @@ Click **Save settings**. Messages: "Platform settings saved.", "Brand name and d
 
 ![The new-password field enforces the same policy: "newpass1" is missing an uppercase letter and a special character](screenshots/admin/27-platform-settings-password-policy.png)
 
-**First-day hardening:** sign in with the seeded `ChangeMe@2026`, change it immediately, optionally move the login to a named address, and set the brand name and domain.
+**First-day hardening:** sign in with the one-time password, choose your own password and set up your authenticator app (both required), optionally move the login to a named address, and set the brand name and domain.
 
 ### 5.3 SQLite backups
 
@@ -713,7 +713,7 @@ Do not use `SUPERADMIN_PASSWORD` with `npm run db:init` for this: it only seeds 
 | Variable | Effect |
 |---|---|
 | `RETENTIA_DB_PATH` | Path of the SQLite file (default `data/retentia.db`) |
-| `SUPERADMIN_PASSWORD` | Password used when the Super Admin is first seeded (default `ChangeMe@2026`) |
+| `SUPERADMIN_PASSWORD` | Password used when the Super Admin is first seeded (no default: a one-time password is generated and printed if unset; it must be changed at first sign-in) |
 | `NODE_ENV=production` | Set by `npm start`; adds the `Secure` attribute to session cookies |
 
 ---

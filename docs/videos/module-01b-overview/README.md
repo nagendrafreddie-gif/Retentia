@@ -36,7 +36,7 @@ are shown through the Accounts list's renewal filter, which is where that card l
 - Demo tenant **Acme Cloud Corp** (fictional). Company Admin **Daniel Ortiz** (`daniel.ortiz@acmecloud.demo`) and CSM
   **Marcus Webb** (`marcus.webb@acmecloud.demo`, owns 3 of Acme's 7 accounts). The walkthrough ran against a scratch copy
   of `data/retentia.db` on a separate server (`:3200`); the live database was only ever opened read-only.
-  In the copy, both got the demo password `Demo@2026`, and Daniel's profile was set to how Module 1 leaves it
+  In the copy, both got the demo password (from DEMO_PASSWORD), and Daniel's profile was set to how Module 1 leaves it
   (Male avatar 2, Head of Customer Success, United States) so the modules join up.
 - Voice: Microsoft Edge neural TTS, `en-US-JennyNeural`, speaking rate -9% (same as Modules 1 and 2). "Acme" is sent to
   the voice as "Ack-mee" so it is said crisply; the written script keeps "Acme".

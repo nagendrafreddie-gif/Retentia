@@ -11,7 +11,7 @@ const D = nm("better-sqlite3"), bcrypt = nm("bcryptjs");
 const dest = path.resolve(process.argv[2] || "");
 const live = path.resolve("data/retentia.db");
 if (!process.argv[2] || dest === live) throw new Error("Give a scratch path that is not data/retentia.db");
-const PW = process.env.DEMO_PASSWORD || "Demo@2026";
+const PW = (process.env.DEMO_PASSWORD ?? (() => { throw new Error("Set DEMO_PASSWORD: there are no built-in demo passwords any more"); })());
 fs.mkdirSync(path.dirname(dest), { recursive: true });
 for (const s of ["", "-wal", "-shm"]) fs.rmSync(dest + s, { force: true });
 const src = new D(live, { readonly: true, fileMustExist: true });

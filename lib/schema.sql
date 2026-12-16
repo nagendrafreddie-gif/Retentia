@@ -60,7 +60,9 @@ CREATE TABLE IF NOT EXISTS users (
   date_of_birth TEXT,
   gender TEXT,
   country TEXT,
-  avatar_url TEXT
+  avatar_url TEXT,
+  -- 1 = must choose a new password at next sign-in (new accounts, admin resets, published defaults)
+  must_change_password INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS idx_users_tenant ON users(tenant_id);
 CREATE INDEX IF NOT EXISTS idx_users_reports_to ON users(reports_to);
@@ -70,7 +72,15 @@ CREATE TABLE IF NOT EXISTS sessions (
   user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   impersonate_tenant_id INTEGER REFERENCES tenants(id) ON DELETE SET NULL,
   expires_at TEXT NOT NULL,
-  last_activity TEXT
+  last_activity TEXT,
+  -- NULL = fully signed in; 'password' = must set a new password first; 'mfa' = Super Admin code still needed
+  stage TEXT
+);
+
+-- one-off maintenance steps that have already run on this database
+CREATE TABLE IF NOT EXISTS app_meta (
+  key TEXT PRIMARY KEY,
+  value TEXT NOT NULL
 );
 
 CREATE TABLE IF NOT EXISTS accounts (

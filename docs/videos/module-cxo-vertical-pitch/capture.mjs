@@ -13,7 +13,7 @@ import { fileURLToPath } from "node:url";
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const APP = path.resolve(HERE, "../../..");
 const BASE = (process.env.BASE_URL || "http://localhost:3000").replace(/\/$/, "");
-const PASSWORD = process.env.DEMO_PASSWORD || "Demo@2026";
+const PASSWORD = (process.env.DEMO_PASSWORD ?? (() => { throw new Error("Set DEMO_PASSWORD: there are no built-in demo passwords any more"); })());
 const OUT = path.join(HERE, "captures");
 fs.mkdirSync(OUT, { recursive: true });
 

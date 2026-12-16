@@ -1,7 +1,10 @@
 "use server";
 import { redirect } from "next/navigation";
 import { db } from "@/lib/db";
-import { createSession, destroySession, getCtx, hashPassword, requireCtx, setImpersonation, verifyPassword } from "@/lib/auth";
+import {
+  createSession, destroySession, getCtx, getPendingSession, hashPassword, isPublishedPassword, requireCtx, setImpersonation,
+  setSessionStage, STAGE_PATH, verifyPassword,
+} from "@/lib/auth";
 import { audit } from "@/lib/audit";
 import { passwordPolicyError } from "@/lib/password-policy";
 import type { ActionResult, Tenant, User } from "@/lib/types";
@@ -26,8 +29,41 @@ export async function loginAction(_: LoginResult, fd: FormData): Promise<LoginRe
     const t = db().prepare("SELECT status FROM tenants WHERE id = ?").get(user.tenant_id) as Pick<Tenant, "status"> | undefined;
     if (!t || t.status !== "active") return { error: "Your company workspace is suspended. Contact the platform owner." };
   }
+  if (user.must_change_password) {
+    // new account, admin reset or a published password: nothing else works until they pick their own
+    await createSession(user.id, "password");
+    return { redirectTo: STAGE_PATH.password };
+  }
   await createSession(user.id);
-  return { redirectTo: user.is_super_admin ? "/platform" : "/w" };
+  return { redirectTo: homeFor(user) };
+}
+
+const homeFor = (user: User) => (user.is_super_admin ? "/platform" : "/w");
+
+/**
+ * First sign-in (or after an admin reset): the user replaces the password they were given with
+ * their own. Their other sessions are closed, and the published demo passwords are never accepted.
+ */
+export type StepResult = { ok?: string; error?: string; redirectTo?: string } | null;
+
+export async function setNewPasswordAction(_: StepResult, fd: FormData): Promise<StepResult> {
+  const pending = await getPendingSession("password");
+  if (!pending) return { error: "Your sign-in has expired. Please sign in again.", redirectTo: "/login" };
+  const next = String(fd.get("next") || "");
+  const confirm = String(fd.get("confirm") || "");
+  if (next !== confirm) return { error: "The two passwords do not match." };
+  const policy = passwordPolicyError(next);
+  if (policy) return { error: policy };
+  if (isPublishedPassword(next)) return { error: "That password is published in the product documentation. Choose a different one." };
+  if (verifyPassword(pending.user, next)) return { error: "Choose a password different from the one you were given." };
+  db().prepare("UPDATE users SET password_hash = ?, must_change_password = 0 WHERE id = ?").run(hashPassword(next), pending.user.id);
+  db().prepare("DELETE FROM sessions WHERE user_id = ? AND token != ?").run(pending.user.id, pending.token);
+  setSessionStage(pending.token, null);
+  const u = pending.user;
+  db().prepare(
+    `INSERT INTO audit_log (scope, tenant_id, actor_id, actor_email, action, details) VALUES (?, ?, ?, ?, 'user.password.set_first', 'Chose own password at sign-in')`
+  ).run(u.is_super_admin ? "platform" : "company", u.tenant_id, u.id, u.email);
+  return { ok: "Password set.", redirectTo: homeFor(u) };
 }
 
 export async function logoutAction() {
@@ -51,6 +87,7 @@ export async function changeOwnPasswordAction(_: ActionResult, fd: FormData): Pr
   if (!verifyPassword(ctx.user, current)) return { error: "Current password is incorrect." };
   const policy = passwordPolicyError(next);
   if (policy) return { error: policy };
+  if (isPublishedPassword(next)) return { error: "That password is published in the product documentation. Choose a different one." };
   db().prepare("UPDATE users SET password_hash = ? WHERE id = ?").run(hashPassword(next), ctx.user.id);
   audit(ctx, ctx.isSuper ? "platform" : "company", "user.password.change", "Changed own password", ctx.isSuper ? { tenantId: null } : {});
   return { ok: "Password updated." };

@@ -3,7 +3,7 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import crypto from "node:crypto";
 import bcrypt from "bcryptjs";
-import { db } from "./db";
+import { BCRYPT_COST, db, PUBLISHED_PASSWORDS } from "./db";
 import {
   LOGIN_PATH, SESSION_COOKIE, SESSION_EXPIRED_PATH, SESSION_MARKER_COOKIE, SESSION_TTL_SECONDS,
   markerCookieOptions, sessionCookieOptions,
@@ -11,25 +11,32 @@ import {
 import { isStrongPassword } from "./password-policy";
 import type { Tenant, User } from "./types";
 
+/** NULL = fully signed in; otherwise the step the user must finish before anything else works. */
+export type SessionStage = "password" | "mfa" | null;
+
 interface SessionRow {
   token: string;
   user_id: number;
   impersonate_tenant_id: number | null;
   expires_at: string;
   last_activity: string | null;
+  stage: SessionStage;
 }
+
+/** Where a session in each stage is sent. */
+export const STAGE_PATH = { password: "/set-password", mfa: "/mfa" } as const;
 
 function expiryFrom(now: number) {
   return new Date(now + SESSION_TTL_SECONDS * 1000).toISOString();
 }
 
-export async function createSession(userId: number) {
+export async function createSession(userId: number, stage: SessionStage = null) {
   const token = crypto.randomBytes(32).toString("hex");
   const now = Date.now();
   // opportunistic cleanup of lapsed sessions
   db().prepare("DELETE FROM sessions WHERE expires_at < ?").run(new Date(now).toISOString());
-  db().prepare("INSERT INTO sessions (token, user_id, expires_at, last_activity) VALUES (?, ?, ?, ?)")
-    .run(token, userId, expiryFrom(now), new Date(now).toISOString());
+  db().prepare("INSERT INTO sessions (token, user_id, expires_at, last_activity, stage) VALUES (?, ?, ?, ?, ?)")
+    .run(token, userId, expiryFrom(now), new Date(now).toISOString(), stage);
   const jar = await cookies();
   jar.set(SESSION_COOKIE, token, sessionCookieOptions());
   jar.set(SESSION_MARKER_COOKIE, "1", markerCookieOptions());
@@ -52,7 +59,11 @@ export function verifyPassword(user: User, password: string) {
   return bcrypt.compareSync(password, user.password_hash);
 }
 export function hashPassword(pw: string) {
-  return bcrypt.hashSync(pw, 10);
+  return bcrypt.hashSync(pw, BCRYPT_COST);
+}
+/** True for a password that was ever published in docs or seed scripts (never allowed again). */
+export function isPublishedPassword(pw: string) {
+  return PUBLISHED_PASSWORDS.includes(pw);
 }
 /** Generated temporary passwords always satisfy the password policy (upper, number, special, 13 chars). */
 export function tempPassword() {
@@ -76,7 +87,8 @@ export interface Ctx {
   expiresAt: string;
 }
 
-export async function getCtx(): Promise<Ctx | null> {
+/** The live session row and its user for the request's cookie, sliding the 10-minute window. Any stage. */
+async function liveSession(): Promise<{ s: SessionRow; user: User; lastActivity: string; expiresAt: string } | null> {
   const jar = await cookies();
   const token = jar.get(SESSION_COOKIE)?.value;
   if (!token) return null;
@@ -94,6 +106,29 @@ export async function getCtx(): Promise<Ctx | null> {
   const lastActivity = new Date(now).toISOString();
   const expiresAt = expiryFrom(now);
   db().prepare("UPDATE sessions SET last_activity = ?, expires_at = ? WHERE token = ?").run(lastActivity, expiresAt, token);
+  return { s, user, lastActivity, expiresAt };
+}
+
+/**
+ * A signed-in session that still has a step to finish (new password, Super Admin code).
+ * Only the pages and actions for that step use it; everything else treats the user as signed out.
+ */
+export async function getPendingSession(stage: Exclude<SessionStage, null>): Promise<{ token: string; user: User } | null> {
+  const live = await liveSession();
+  if (!live || live.s.stage !== stage) return null;
+  return { token: live.s.token, user: live.user };
+}
+
+/** Moves a staged session on to the next step (or to fully signed in with null). */
+export function setSessionStage(token: string, stage: SessionStage) {
+  db().prepare("UPDATE sessions SET stage = ? WHERE token = ?").run(stage, token);
+}
+
+export async function getCtx(): Promise<Ctx | null> {
+  const live = await liveSession();
+  if (!live || live.s.stage) return null; // half-way through sign-in: no access to anything yet
+  const { s, user, lastActivity, expiresAt } = live;
+  const token = s.token;
   const isSuper = !!user.is_super_admin;
   let tenant: Tenant | null = null;
   let impersonating = false;
@@ -124,7 +159,14 @@ export async function redirectToLogin(): Promise<never> {
 
 export async function requireCtx(): Promise<Ctx> {
   const ctx = await getCtx();
-  if (!ctx) return redirectToLogin();
+  if (!ctx) {
+    // half-way through sign-in: finish that step instead of being treated as signed out
+    const jar = await cookies();
+    const token = jar.get(SESSION_COOKIE)?.value;
+    const row = token ? (db().prepare("SELECT stage FROM sessions WHERE token = ?").get(token) as { stage: SessionStage } | undefined) : undefined;
+    if (row?.stage) redirect(STAGE_PATH[row.stage]);
+    return redirectToLogin();
+  }
   return ctx;
 }
 

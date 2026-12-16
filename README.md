@@ -15,9 +15,11 @@ npm run dev          # http://localhost:3000
 Production mode: `npm run build && npm start`.
 Start over with an empty database: `npm run db:reset` (deletes `data/retentia.db`, then re-seeds the Super Admin).
 
-**Seeded Platform Super Admin**: `superadmin@platform.io` / `ChangeMe@2026`
-Change the email, password and the platform brand name/domain in **Platform Settings** after first login.
-(Set `SUPERADMIN_PASSWORD` before `db:init` to seed a different password.)
+**Seeded Platform Super Admin**: `superadmin@platform.io`. There is no built-in password: set `SUPERADMIN_PASSWORD`
+before `db:init` (or before the first start), otherwise a one-time password is generated and printed once in the console.
+At first sign-in the Super Admin must choose a new password and set up an authenticator app (multi-factor sign-in).
+Every other new account, and every admin password reset, also has to choose its own password at first sign-in.
+Change the email and the platform brand name/domain in **Platform Settings** after first login.
 
 The DB is also auto-created on first request, so `npm run dev` alone works.
 
@@ -78,7 +80,7 @@ and checks the duration is 5:00–6:00.
 
 - Narration text: `scripts/demo-narration.mjs` (timing adapts automatically). Walkthrough actions: `walkthrough()` in `scripts/make-demo-video.mjs`.
 - Env: `TARGET_SECONDS` (default 330), `HEADFUL=1` to watch it, `CHROME_PATH` to use an installed Chrome/Edge, `DEMO_EMAIL`/`DEMO_PASSWORD` if you changed the Super Admin login, `DEMO_TTS=silent` for an offline dry run, `MUX_ONLY=1` to re-mux the last recording.
-- Re-running the seed wipes and recreates only the two demo tenants. Demo user password: `Demo@2026`.
+- Re-running the seed wipes and recreates only the two demo tenants. Demo users get `DEMO_PASSWORD` if set, otherwise a one-time password printed by the seed; each must choose its own at first sign-in.
 - Working files go to `.demo-build/` (narration clips are cached, so re-runs only re-voice changed lines).
 
 ### v2: PilotOpsAI-branded demo (`npm run demo:video:v2` → `retentia-product-demo-v2.mp4`)

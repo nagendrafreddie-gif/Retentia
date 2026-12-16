@@ -3,16 +3,22 @@ import Database from "better-sqlite3";
 import fs from "node:fs";
 import path from "node:path";
 import bcrypt from "bcryptjs";
+import crypto from "node:crypto";
 
 const DB_PATH = process.env.RETENTIA_DB_PATH || path.join(process.cwd(), "data", "retentia.db");
 /** folder holding the database; uploaded files live beside it (e.g. uploads/avatars) */
 export const DATA_DIR = path.dirname(DB_PATH);
 
 export const DEFAULT_SUPERADMIN_EMAIL = "superadmin@platform.io";
-export const DEFAULT_SUPERADMIN_PASSWORD = process.env.SUPERADMIN_PASSWORD || "ChangeMe@2026";
+
+/**
+ * Passwords that were once printed in the README, manuals or seed scripts. Any account still using
+ * one is made to choose a new password at its next sign-in, and they can never be set again.
+ */
+export const PUBLISHED_PASSWORDS = ["ChangeMe@2026", "Demo@2026"];
 
 /** bump when migrate() gains steps, so a hot-reloaded dev server re-runs it on its cached handle */
-const MIGRATION_VERSION = 3;
+const MIGRATION_VERSION = 5;
 
 type G = typeof globalThis & { __retentiaDb?: Database.Database; __retentiaMigratedV?: number };
 
@@ -27,11 +33,51 @@ function init(): Database.Database {
   db.prepare("INSERT OR IGNORE INTO platform_settings (id) VALUES (1)").run();
   const sa = db.prepare("SELECT id FROM users WHERE is_super_admin = 1 LIMIT 1").get();
   if (!sa) {
+    // No built-in default: SUPERADMIN_PASSWORD from the environment, otherwise a one-time random password
+    // printed once to the server log. Either way it must be replaced at the first sign-in.
+    const fromEnv = process.env.SUPERADMIN_PASSWORD;
+    const pw = fromEnv || "Init-" + crypto.randomBytes(9).toString("base64url") + "7!";
     db.prepare(
-      "INSERT INTO users (tenant_id, email, name, password_hash, is_super_admin) VALUES (NULL, ?, ?, ?, 1)"
-    ).run(DEFAULT_SUPERADMIN_EMAIL, "Platform Super Admin", bcrypt.hashSync(DEFAULT_SUPERADMIN_PASSWORD, 10));
+      "INSERT INTO users (tenant_id, email, name, password_hash, is_super_admin, must_change_password) VALUES (NULL, ?, ?, ?, 1, 1)"
+    ).run(DEFAULT_SUPERADMIN_EMAIL, "Platform Super Admin", bcrypt.hashSync(pw, BCRYPT_COST));
+    console.log(fromEnv
+      ? `[retentia] Super Admin ${DEFAULT_SUPERADMIN_EMAIL} created with SUPERADMIN_PASSWORD; a new password is required at first sign-in.`
+      : `[retentia] Super Admin ${DEFAULT_SUPERADMIN_EMAIL} created. One-time password: ${pw} (shown once; a new password is required at first sign-in).`);
   }
   return db;
+}
+
+export const BCRYPT_COST = 10;
+
+/**
+ * Accounts still on a published password are closed to anyone who read the docs: the password is
+ * replaced with a random one-time password and the account must choose its own at the next sign-in.
+ * The one-time passwords are written to a file beside the database (never to the log or into Git).
+ * Runs once per database (recorded in app_meta); bcrypt is slow on purpose, so not on every start.
+ */
+function rotatePublishedPasswords(db: Database.Database) {
+  if (db.prepare("SELECT 1 FROM app_meta WHERE key = 'published_password_rotation_v2'").get()) return;
+  const users = db.prepare("SELECT id, email, password_hash FROM users").all() as { id: number; email: string; password_hash: string }[];
+  const lines: string[] = [];
+  for (const u of users) {
+    if (!PUBLISHED_PASSWORDS.some((p) => bcrypt.compareSync(p, u.password_hash))) continue;
+    const once = "Once-" + crypto.randomBytes(9).toString("base64url") + "7!";
+    db.prepare("UPDATE users SET password_hash = ?, must_change_password = 1 WHERE id = ?").run(bcrypt.hashSync(once, BCRYPT_COST), u.id);
+    db.prepare("DELETE FROM sessions WHERE user_id = ?").run(u.id);
+    lines.push(`${u.email}\t${once}`);
+  }
+  let file = "";
+  if (lines.length) {
+    file = path.join(DATA_DIR, `one-time-passwords-${new Date().toISOString().replace(/[:.]/g, "-")}.txt`);
+    fs.writeFileSync(file, [
+      "Accounts that still used a password published in the README or manuals.",
+      "Each now has the one-time password below and must choose its own at the next sign-in.",
+      "Hand each one over privately, then delete this file.", "", ...lines, "",
+    ].join("\n"), { mode: 0o600 });
+    console.log(`[retentia] ${lines.length} account(s) used a published password; one-time replacements written to ${file}`);
+  }
+  db.prepare("INSERT OR REPLACE INTO app_meta (key, value) VALUES ('published_password_rotation_v2', ?)")
+    .run(`${new Date().toISOString()} rotated ${lines.length}${file ? ` -> ${path.basename(file)}` : ""}`);
 }
 
 /** Additive migrations for databases created before a column existed. */
@@ -54,6 +100,11 @@ function migrate(db: Database.Database) {
     parent_account_id: "INTEGER REFERENCES accounts(id) ON DELETE SET NULL", child_dimension_type: "TEXT", child_segment_label: "TEXT",
   });
   db.exec("CREATE INDEX IF NOT EXISTS idx_accounts_parent ON accounts(tenant_id, parent_account_id)");
+  // security fixes (2026-12-16): forced first-sign-in password change, staged sign-in
+  addColumns(db, "users", { must_change_password: "INTEGER NOT NULL DEFAULT 0" });
+  addColumns(db, "sessions", { stage: "TEXT" });
+  db.exec("CREATE TABLE IF NOT EXISTS app_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)");
+  rotatePublishedPasswords(db);
 }
 
 /** ALTER TABLE ... ADD COLUMN for each column the table does not have yet (nullable, no default: always safe). */

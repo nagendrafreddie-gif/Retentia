@@ -49,7 +49,7 @@ joined end to end.
 - Demo tenant **Acme Cloud Corp** (fictional). Company Admin **Daniel Ortiz** (`daniel.ortiz@acmecloud.demo`) and CSM
   **Marcus Webb** (`marcus.webb@acmecloud.demo`, owns 3 of Acme's 7 accounts). The walkthrough ran against a scratch copy
   of `data/retentia.db` on a separate server (`:3200`); the live database was only ever opened read-only.
-  In the copy only: both got the demo password `Demo@2026`; Daniel's profile was set to how Module 1 leaves it (Male
+  In the copy only: both got the demo password (from DEMO_PASSWORD); Daniel's profile was set to how Module 1 leaves it (Male
   avatar 2, Head of Customer Success, United States); Acme got four weeks of earlier sample score history (so the weekly
   report has a "period start" to compare with), and six of the hand-kept fields (Customer Sentiment, Executive Sponsor
   Engaged) were back-dated or cleared (so the stale-fields list has rows). Current scores, statuses, owners and renewal

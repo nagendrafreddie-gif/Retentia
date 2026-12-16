@@ -3,13 +3,13 @@ import fs from "node:fs";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
 import { createRequire } from "node:module";
-import { APP, Client, Database, fd, HERE, PW, q, Suite, WORK, XLSX } from "./lib.mjs";
+import { APP, Client, Database, fd, HERE, PW, q, resetPasswords, Suite, WORK, XLSX } from "./lib.mjs";
 
 export async function phase3(base, dbPath, S) {
   const t = new Suite("phase3-auth-input");
   const V = S.victim, X = S.attacker;
   const rw = () => new Database(dbPath);
-  { const d = rw(); d.prepare("UPDATE users SET password_hash = (SELECT password_hash FROM users WHERE is_super_admin = 1)").run(); d.prepare("DELETE FROM sessions").run(); d.close(); } // earlier phases reset some passwords
+  resetPasswords(dbPath); // earlier phases and first sign-ins changed passwords: back to the shared test password
 
   // ---------------------------------------------------------------- password storage
   const hashes = q(dbPath, "SELECT email, password_hash h FROM users");
@@ -179,7 +179,7 @@ export async function phase3(base, dbPath, S) {
   const walk = (p) => { if (!fs.existsSync(p)) return; const st = fs.statSync(p); if (st.isDirectory()) { for (const f of fs.readdirSync(p)) if (f !== "node_modules") walk(path.join(p, f)); } else if (/\.(m?[jt]sx?|cjs|json|sql|env|ps1)$/.test(p)) {
     const lines = fs.readFileSync(p, "utf8").split("\n");
     lines.forEach((l, i) => { if (/(sk-[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16}|ghp_[A-Za-z0-9]{30,}|-----BEGIN [A-Z ]*PRIVATE KEY|xox[bp]-|AIza[0-9A-Za-z_-]{30,})/.test(l)) hits.push(`${path.relative(APP, p)}:${i + 1} API-key-like string`);
-      else if (/(password|passwd|pwd)\s*[:=]\s*["'`][^"'`]{6,}["'`]|PASSWORD\s*=\s*.*["'`][^"'`]{6,}["'`]|"[A-Z][a-z]+@20\d\d[a-z]?"/.test(l) && !/placeholder|label|policy|type=|Password must/i.test(l)) hits.push(`${path.relative(APP, p)}:${i + 1} ${l.trim().slice(0, 110)}`); });
+      else if (/(password|passwd|pwd)\s*[:=]\s*["'`][^"'`]{6,}["'`]|PASSWORD\s*=\s*.*["'`][^"'`]{6,}["'`]|"[A-Z][a-z]+@20\d\d[a-z]?"/.test(l) && !/placeholder|label|policy|type=|Password must|PUBLISHED_PASSWORDS/i.test(l)) hits.push(`${path.relative(APP, p)}:${i + 1} ${l.trim().slice(0, 110)}`); });
   } };
   roots.forEach(walk);
   const envFiles = fs.readdirSync(APP).filter((f) => f.startsWith(".env"));

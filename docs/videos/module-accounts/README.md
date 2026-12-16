@@ -65,7 +65,7 @@ saved views, no column chooser or sorting by column (the list is always in risk 
 - Demo tenant **Acme Cloud Corp** (fictional). Company Admin **Daniel Ortiz** (`daniel.ortiz@acmecloud.demo`). The
   walkthrough ran against a scratch copy of `data/retentia.db` on a separate server (`:3350`); the live database was only
   ever opened read-only, the live server on `:3000` was not touched, and no app code was changed. In the copy only:
-  Daniel got the demo password `Demo@2026` and his Module 1 profile; Acme got an **ARR** currency metric (Import / Admin
+  Daniel got the demo password (from DEMO_PASSWORD) and his Module 1 profile; Acme got an **ARR** currency metric (Import / Admin
   only) with a sample value per account, so the family roll-up has revenue to add up (Module 5 adds the same metric);
   a few weeks of earlier score history (the readings Module 4 uses); all sessions were cleared. Every change in the
   video was made on camera by the real app.

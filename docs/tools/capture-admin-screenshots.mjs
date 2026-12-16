@@ -10,7 +10,7 @@ import path from "node:path";
 
 const BASE = process.env.BASE_URL || "http://localhost:3000";
 const EMAIL = process.env.SA_EMAIL || "superadmin@platform.io";
-const PASSWORD = process.env.SA_PASSWORD || "ChangeMe@2026";
+const PASSWORD = (process.env.SA_PASSWORD ?? (() => { throw new Error("Set SA_PASSWORD: there are no built-in demo passwords any more"); })());
 const OUT = path.join(process.cwd(), "docs", "screenshots", "admin");
 const XLSX_FILE = path.join(process.cwd(), "docs", "samples", "acme-cloud-corp-accounts.xlsx");
 fs.mkdirSync(OUT, { recursive: true });

@@ -72,7 +72,7 @@ column, CSM Notes, that the importer ignores. 15 rows:
 
 - Demo tenant **Acme Cloud Corp** (fictional). Company Admin **Daniel Ortiz** (`daniel.ortiz@acmecloud.demo`). The
   walkthrough ran against a scratch copy of `data/retentia.db` on a separate server (`:3200`); the live database was only
-  ever opened read-only, and no app code was changed. In the copy only: Daniel got the demo password `Demo@2026` and his
+  ever opened read-only, and no app code was changed. In the copy only: Daniel got the demo password (from DEMO_PASSWORD) and his
   profile was set to how Module 1 leaves it (Male avatar 2, Head of Customer Success, United States); the five metrics
   above were added to Acme's Metric Registry (each logged as `metric.create`, dated the day before); all sessions were
   cleared. The import itself was done on camera by the real importer.

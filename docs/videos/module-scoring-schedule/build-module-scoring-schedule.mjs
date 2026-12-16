@@ -35,7 +35,7 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const APP = path.resolve(HERE, "../../..");
 const BASE = (process.env.BASE_URL || "").replace(/\/$/, "");
 const ADMIN_EMAIL = process.env.ADMIN_EMAIL || "daniel.ortiz@acmecloud.demo";
-const PASSWORD = process.env.DEMO_PASSWORD || "Demo@2026";
+const PASSWORD = (process.env.DEMO_PASSWORD ?? (() => { throw new Error("Set DEMO_PASSWORD: there are no built-in demo passwords any more"); })());
 const VOICE = process.env.VOICE || "en-US-JennyNeural";
 const RATE = process.env.RATE || "-9%";
 const W = 1920, H = 1080, FPS = 30;

@@ -7,6 +7,7 @@ import os from "node:os";
 import path from "node:path";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
+import cryptoMod from "node:crypto";
 
 export const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const APP = path.resolve(HERE, "..", "..");
@@ -98,13 +99,72 @@ export class Client {
     return { status: res.status, ms: performance.now() - t0, location: res.headers.get("location"), headers: res.headers, body, text: body.toString("utf8") };
   }
 
-  static async login(base, email, password = PW) {
+  /**
+   * Signs in like a person would, finishing any step the app asks for first:
+   * - "/set-password" (new account, admin reset): picks a fresh policy-compliant password and remembers it
+   * - "/mfa" (Super Admin): enrols an authenticator on first use, then enters the current code
+   */
+  static async login(base, email, password) {
+    const key = email.toLowerCase();
+    password ??= PASSWORDS.get(key) ?? PW;
     const c = new Client(base);
     const r = await c.action("loginAction", [null, fd({ email, password })], { page: "/login" });
     const sc = r.setCookie.map((x) => x.split(";")[0]).find((x) => x.startsWith("retentia_session="));
     if (!sc) throw new Error(`login failed for ${email}: ${JSON.stringify(r.result)}`);
-    return new Client(base, `${sc}; retentia_signed_in=1`, email);
+    const me = new Client(base, `${sc}; retentia_signed_in=1`, email);
+    let next = r.result?.redirectTo;
+    if (next === "/set-password") {
+      const fresh = `Audit@${Date.now().toString(36)}x${(++pwCounter).toString(36)}`;
+      const s = await me.action("setNewPasswordAction", [null, fd({ next: fresh, confirm: fresh })], { page: "/set-password" });
+      if (!s.result?.redirectTo) throw new Error(`set-password failed for ${email}: ${JSON.stringify(s.result)}`);
+      PASSWORDS.set(key, fresh);
+      next = s.result.redirectTo;
+    } else PASSWORDS.set(key, password);
+    if (next === "/mfa") await completeMfa(me, key);
+    return me;
   }
+}
+/** current password of every account the tests have signed in with (first sign-in replaces the given one) */
+export const PASSWORDS = new Map();
+let pwCounter = 0;
+/** Super Admin TOTP secrets enrolled by the tests, by e-mail */
+export const MFA_SECRETS = new Map();
+async function completeMfa(me, key) {
+  if (!MFA_SECRETS.has(key)) {
+    const page = await me.get("/mfa");
+    const secret = /data-mfa-secret="([A-Z2-7]+)"/.exec(page.text)?.[1];
+    if (!secret) throw new Error(`no MFA enrolment secret shown for ${key}`);
+    MFA_SECRETS.set(key, secret);
+  }
+  const code = totp(MFA_SECRETS.get(key), Date.now(), MFA_USED.get(key));
+  const r = await me.action("verifyMfaAction", [null, fd({ code: code.code })], { page: "/mfa" });
+  if (!r.result?.redirectTo) throw new Error(`MFA failed for ${key}: ${JSON.stringify(r.result)}`);
+  MFA_USED.set(key, code.step);
+}
+const MFA_USED = new Map();
+
+/** RFC 6238 TOTP (SHA-1, 30 s, 6 digits). A code is accepted once, so after `usedStep` use the next window. */
+export function totp(secretB32, now = Date.now(), usedStep = -1) {
+  const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+  let bits = "";
+  for (const ch of secretB32.replace(/=+$/, "")) bits += alphabet.indexOf(ch).toString(2).padStart(5, "0");
+  const key = Buffer.from(bits.match(/.{8}/g).map((b) => parseInt(b, 2)));
+  let step = Math.floor(now / 30000);
+  if (step <= usedStep) step = usedStep + 1; // the server accepts one window ahead for clock drift
+  const msg = Buffer.alloc(8); msg.writeBigUInt64BE(BigInt(step));
+  const h = cryptoMod.createHmac("sha1", key).update(msg).digest();
+  const o = h[h.length - 1] & 15;
+  const n = ((h.readUInt32BE(o) & 0x7fffffff) % 1e6).toString().padStart(6, "0");
+  return { code: n, step };
+}
+
+/** Test reset: give every account the shared test password again (no forced change), forget remembered ones. */
+export function resetPasswords(dbPath) {
+  const d = new Database(dbPath);
+  d.prepare("UPDATE users SET password_hash = ?, must_change_password = 0").run(bcrypt.hashSync(PW, 10));
+  d.prepare("DELETE FROM sessions").run();
+  d.close();
+  PASSWORDS.clear();
 }
 export const fd = (o) => ({ __fd: o });
 

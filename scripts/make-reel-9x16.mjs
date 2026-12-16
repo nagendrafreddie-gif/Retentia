@@ -18,7 +18,7 @@ import { ttsText } from "./demo-narration-v2.mjs";
 const ROOT = process.cwd();
 const BASE = (process.env.BASE_URL || "http://localhost:3000").replace(/\/$/, "");
 const EMAIL = process.env.DEMO_EMAIL || "superadmin@platform.io";
-const PASSWORD = process.env.DEMO_PASSWORD || "ChangeMe@2026";
+const PASSWORD = (process.env.DEMO_PASSWORD ?? (() => { throw new Error("Set DEMO_PASSWORD: there are no built-in demo passwords any more"); })());
 const SILENT = process.env.DEMO_TTS === "silent";
 const VOICE = "en-US-AvaNeural";
 const BUILD = path.join(ROOT, ".reel-build");

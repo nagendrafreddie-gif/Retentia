@@ -59,7 +59,7 @@ Everything shown is the product as built (`app/w/admin/users/page.tsx`, `app/w/a
 - Demo tenant **Acme Cloud Corp** (fictional). Company Admin **Daniel Ortiz** (`daniel.ortiz@acmecloud.demo`). The
   walkthrough ran against a scratch copy of `data/retentia.db` on a separate server (`:3200`); the live database was only
   ever opened read-only, and no app code was changed. In the copy only: Daniel and Aisha Patel got the demo password
-  `Demo@2026`, Daniel's profile was set to how Module 1 leaves it (Male avatar 2, Head of Customer Success, United States),
+  the demo password (from DEMO_PASSWORD), Daniel's profile was set to how Module 1 leaves it (Male avatar 2, Head of Customer Success, United States),
   and all sessions were cleared. Priya Shah's creation, her extra access and Aisha's offboarding were done on camera by the
   real app.
 - Voice: Microsoft Edge neural TTS, `en-US-JennyNeural`, speaking rate -9% (same as the other modules). "Acme" is sent to

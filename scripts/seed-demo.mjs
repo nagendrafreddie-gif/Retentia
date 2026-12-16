@@ -7,6 +7,7 @@
 // Usage: node scripts/seed-demo.mjs
 import Database from "better-sqlite3";
 import bcrypt from "bcryptjs";
+import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import * as XLSX from "@e965/xlsx";
@@ -14,8 +15,11 @@ import * as XLSX from "@e965/xlsx";
 const ROOT = process.cwd();
 const DB_PATH = process.env.RETENTIA_DB_PATH || path.join(ROOT, "data", "retentia.db");
 const SA_EMAIL = "superadmin@platform.io";
-const SA_PASSWORD = process.env.SUPERADMIN_PASSWORD || "ChangeMe@2026";
-const USER_PASSWORD = "Demo@2026";
+// No built-in passwords: take them from the environment, otherwise generate one-time passwords and print
+// them once. Every seeded account must choose its own password at first sign-in.
+const oneTime = () => "Demo-" + crypto.randomBytes(9).toString("base64url") + "7!";
+const SA_PASSWORD = process.env.SUPERADMIN_PASSWORD || oneTime();
+const USER_PASSWORD = process.env.DEMO_PASSWORD || oneTime();
 const COMPANY_A = "Northstar Cloud";
 const COMPANY_B = "Helix Robotics";
 
@@ -24,15 +28,17 @@ const db = new Database(DB_PATH);
 db.pragma("journal_mode = WAL");
 db.pragma("foreign_keys = ON");
 db.exec(fs.readFileSync(path.join(ROOT, "lib", "schema.sql"), "utf8"));
+if (!db.prepare("PRAGMA table_info(users)").all().some((c) => c.name === "must_change_password"))
+  db.exec("ALTER TABLE users ADD COLUMN must_change_password INTEGER NOT NULL DEFAULT 0");
 db.prepare("INSERT OR IGNORE INTO platform_settings (id) VALUES (1)").run();
 
 // Platform Super Admin (created if missing; password reset only when DEMO_RESET_SUPERADMIN=1)
 const sa = db.prepare("SELECT id FROM users WHERE is_super_admin = 1 LIMIT 1").get();
 if (!sa) {
-  db.prepare("INSERT INTO users (tenant_id, email, name, password_hash, is_super_admin) VALUES (NULL, ?, ?, ?, 1)")
+  db.prepare("INSERT INTO users (tenant_id, email, name, password_hash, is_super_admin, must_change_password) VALUES (NULL, ?, ?, ?, 1, 1)")
     .run(SA_EMAIL, "Platform Super Admin", bcrypt.hashSync(SA_PASSWORD, 10));
 } else if (process.env.DEMO_RESET_SUPERADMIN === "1") {
-  db.prepare("UPDATE users SET email = ?, password_hash = ?, status = 'active' WHERE id = ?").run(SA_EMAIL, bcrypt.hashSync(SA_PASSWORD, 10), sa.id);
+  db.prepare("UPDATE users SET email = ?, password_hash = ?, status = 'active', must_change_password = 1 WHERE id = ?").run(SA_EMAIL, bcrypt.hashSync(SA_PASSWORD, 10), sa.id);
 }
 
 const pw = bcrypt.hashSync(USER_PASSWORD, 10);
@@ -62,7 +68,7 @@ const seed = db.transaction(() => {
   const bu = (n) => Number(db.prepare("INSERT INTO business_units (tenant_id, name) VALUES (?, ?)").run(A, n).lastInsertRowid);
   const BU = { ent: bu("Enterprise"), mm: bu("Mid-Market") };
   const user = (name, email, roleId, buId, mgr, admin = 0) =>
-    Number(db.prepare("INSERT INTO users (tenant_id, email, name, password_hash, is_company_admin, role_id, bu_id, reports_to) VALUES (?,?,?,?,?,?,?,?)")
+    Number(db.prepare("INSERT INTO users (tenant_id, email, name, password_hash, is_company_admin, role_id, bu_id, reports_to, must_change_password) VALUES (?,?,?,?,?,?,?,?,1)")
       .run(A, email, name, pw, admin, roleId, buId, mgr).lastInsertRowid);
   const ceo = user("Maya Chen", "maya.chen@northstar.demo", R.ceo, null, null);
   const vp = user("Daniel Brooks", "daniel.brooks@northstar.demo", R.vp, null, ceo);
@@ -97,7 +103,7 @@ const seed = db.transaction(() => {
 
   // ---------------- Company B (isolation) ----------------
   const B = mkTenant(COMPANY_B, "helix-robotics", "Starter", 10);
-  db.prepare("INSERT INTO users (tenant_id, email, name, password_hash, is_company_admin) VALUES (?,?,?,?,1)").run(B, "admin@helix.demo", "Helix Admin", pw);
+  db.prepare("INSERT INTO users (tenant_id, email, name, password_hash, is_company_admin, must_change_password) VALUES (?,?,?,?,1,1)").run(B, "admin@helix.demo", "Helix Admin", pw);
   db.prepare("INSERT INTO metrics (tenant_id, name, kind, format, options_json, direction, editable_by, sort_order) VALUES (?, 'Adoption', 'quantitative', 'percent', '[]', 'higher', 'admin', 0)").run(B);
   return A;
 });
@@ -133,5 +139,8 @@ const out = path.join(ROOT, "demo-accounts-upload.xlsx");
 fs.writeFileSync(out, XLSX.write(wb, { type: "buffer", bookType: "xlsx" }));
 
 console.log(`Demo tenant "${COMPANY_A}" (id ${tenantA}) seeded: CEO -> VP of Customer Success -> Director -> 2 CSMs, 6 metrics, 6 rules.`);
-console.log(`Isolation tenant "${COMPANY_B}" seeded. Demo user password: ${USER_PASSWORD}`);
+console.log(`Isolation tenant "${COMPANY_B}" seeded.`);
+console.log(process.env.DEMO_PASSWORD ? "Demo users use DEMO_PASSWORD." : `One-time demo user password (shown once): ${USER_PASSWORD}`);
+if (!sa && !process.env.SUPERADMIN_PASSWORD) console.log(`One-time Super Admin password (shown once): ${SA_PASSWORD}`);
+console.log("Every seeded account must choose its own password at first sign-in.");
 console.log(`Wrote ${out} (${accounts.length} accounts).`);

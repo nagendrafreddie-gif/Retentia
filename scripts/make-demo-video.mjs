@@ -21,7 +21,7 @@ import { SCENES } from "./demo-narration.mjs";
 const ROOT = process.cwd();
 const BASE = (process.env.BASE_URL || "http://localhost:3000").replace(/\/$/, "");
 const EMAIL = process.env.DEMO_EMAIL || "superadmin@platform.io";
-const PASSWORD = process.env.DEMO_PASSWORD || "ChangeMe@2026";
+const PASSWORD = (process.env.DEMO_PASSWORD ?? (() => { throw new Error("Set DEMO_PASSWORD: there are no built-in demo passwords any more"); })());
 const TARGET = Number(process.env.TARGET_SECONDS || 330);
 const SILENT = process.env.DEMO_TTS === "silent";
 const VOICE = "en-US-AvaNeural";

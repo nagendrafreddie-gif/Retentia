@@ -157,14 +157,14 @@ export async function createUserAction(_: ActionResult, fd: FormData): Promise<A
     const country = normalizeCountry(str(fd, "country"));
     if (str(fd, "country") && !country) throw new Error("Pick a country from the list.");
     const designation = str(fd, "designation").slice(0, 100) || null;
-    db().prepare("INSERT INTO users (tenant_id, email, name, password_hash, is_company_admin, role_id, bu_id, reports_to, country, designation) VALUES (?,?,?,?,?,?,?,?,?,?)")
+    db().prepare("INSERT INTO users (tenant_id, email, name, password_hash, is_company_admin, role_id, bu_id, reports_to, country, designation, must_change_password) VALUES (?,?,?,?,?,?,?,?,?,?,1)")
       .run(ctx.tenant.id, email, name, hashPassword(pw), isAdmin, roleId, buId, mgr, country, designation);
   } catch (e) {
     return { error: (e as Error).message };
   }
   audit(ctx, "company", "user.create", { email, name });
   refresh();
-  return { ok: `User created: ${email}${generated ? ` / temporary password: ${pw}` : ""}` };
+  return { ok: `User created: ${email}${generated ? ` / temporary password: ${pw}` : ""}. They will choose their own password at first sign-in.` };
 }
 
 export async function updateUserAction(userId: number, _: ActionResult, fd: FormData): Promise<ActionResult> {
@@ -242,10 +242,10 @@ export async function resetUserPasswordAction(userId: number, _: ActionResult): 
   const ctx = await requireTenantAdmin();
   const u = tenantUser(ctx, userId);
   const pw = tempPassword();
-  db().prepare("UPDATE users SET password_hash = ? WHERE id = ?").run(hashPassword(pw), userId);
+  db().prepare("UPDATE users SET password_hash = ?, must_change_password = 1 WHERE id = ?").run(hashPassword(pw), userId);
   db().prepare("DELETE FROM sessions WHERE user_id = ?").run(userId);
   audit(ctx, "company", "user.reset_password", { email: u.email });
-  return { ok: `Temporary password for ${u.email}: ${pw}` };
+  return { ok: `Temporary password for ${u.email} (they must change it at sign-in): ${pw}` };
 }
 
 /** One-click offboarding: move book of business + direct reports (+ optionally access grants) to a successor, then disable. */

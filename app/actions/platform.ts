@@ -40,7 +40,7 @@ export async function createTenantAction(_: ActionResult, fd: FormData): Promise
     const t = db().prepare("INSERT INTO tenants (name, slug, plan_tier, seat_limit) VALUES (?, ?, ?, ?)").run(name, slug, plan, seats);
     const id = Number(t.lastInsertRowid);
     applyStarterConfig(id);
-    db().prepare("INSERT INTO users (tenant_id, email, name, password_hash, is_company_admin) VALUES (?, ?, ?, ?, 1)")
+    db().prepare("INSERT INTO users (tenant_id, email, name, password_hash, is_company_admin, must_change_password) VALUES (?, ?, ?, ?, 1, 1)")
       .run(id, adminEmail, adminName, hashPassword(pw));
     return id;
   });
@@ -82,7 +82,7 @@ export async function createCompanyAdminAction(tenantId: number, _: ActionResult
   const t = db().prepare("SELECT * FROM tenants WHERE id = ?").get(tenantId) as Tenant;
   if (activeSeats(tenantId) >= t.seat_limit) return { error: `Seat limit reached (${t.seat_limit}). Raise the limit first.` };
   const pw = tempPassword();
-  db().prepare("INSERT INTO users (tenant_id, email, name, password_hash, is_company_admin) VALUES (?, ?, ?, ?, 1)").run(tenantId, email, name, hashPassword(pw));
+  db().prepare("INSERT INTO users (tenant_id, email, name, password_hash, is_company_admin, must_change_password) VALUES (?, ?, ?, ?, 1, 1)").run(tenantId, email, name, hashPassword(pw));
   audit(ctx, "platform", "company_admin.create", { email }, { tenantId });
   revalidatePath(`/platform/tenants/${tenantId}`);
   return { ok: `Company Admin created: ${email} / temporary password: ${pw}` };
@@ -124,7 +124,7 @@ export async function platformResetPasswordAction(tenantId: number, userId: numb
   const ctx = await requireSuper();
   const u = tenantUser(tenantId, userId);
   const pw = tempPassword();
-  db().prepare("UPDATE users SET password_hash = ? WHERE id = ?").run(hashPassword(pw), userId);
+  db().prepare("UPDATE users SET password_hash = ?, must_change_password = 1 WHERE id = ?").run(hashPassword(pw), userId);
   db().prepare("DELETE FROM sessions WHERE user_id = ?").run(userId);
   audit(ctx, "platform", "company_admin.reset_password", { email: u.email }, { tenantId });
   return { ok: `Temporary password for ${u.email}: ${pw}` };

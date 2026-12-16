@@ -1,4 +1,4 @@
-﻿// Retentia walkthrough video, Module 5: Import Excel / CSV.
+// Retentia walkthrough video, Module 5: Import Excel / CSV.
 // Same pipeline, voice, cards and music mix as Modules 1, 1B, 2 and 4 (docs/videos/module-04-digest-action-report/build-module-04.mjs):
 //
 //   1. voices every narration beat (narration.mjs) with Microsoft Edge neural TTS (en-US-JennyNeural, -9% rate)
@@ -33,7 +33,7 @@ const APP = path.resolve(HERE, "../../..");
 const BASE = (process.env.BASE_URL || "").replace(/\/$/, "");
 const ADMIN_EMAIL = process.env.ADMIN_EMAIL || "daniel.ortiz@acmecloud.demo";
 const CSV_FILE = path.join(HERE, "sample-data", "acme-historical-accounts-import.csv");
-const PASSWORD = process.env.DEMO_PASSWORD || "Demo@2026";
+const PASSWORD = (process.env.DEMO_PASSWORD ?? (() => { throw new Error("Set DEMO_PASSWORD: there are no built-in demo passwords any more"); })());
 const VOICE = process.env.VOICE || "en-US-JennyNeural";
 const RATE = process.env.RATE || "-9%";
 const W = 1920, H = 1080, FPS = 30;

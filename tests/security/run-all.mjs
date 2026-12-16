@@ -1,5 +1,5 @@
 // One command for the whole pack:
-//   node run-all.mjs            -> phases 1-4 (about 1-2 minutes)
+//   node run-all.mjs            -> phases 1-4 and 6 (fix proofs), about 2-3 minutes
 //   node run-all.mjs 1 2        -> only those phases
 //   node run-all.mjs scale      -> phase 5 load test (about 4 minutes, separate database)
 // Uses the existing production build in ../retentia/.next and a throw-away database in %TEMP%.
@@ -12,7 +12,7 @@ const args = process.argv.slice(2);
 if (args.includes("scale")) {
   await import("./phase5-scale.mjs");
 } else {
-  const want = args.length ? args.map(Number) : [1, 2, 3, 4];
+  const want = args.length ? args.map(Number) : [1, 2, 3, 4, 6];
   const dbPath = freshDbPath("isolation");
   const port = Number(process.env.TEST_PORT || 3410);
   const srv = await startServer(dbPath, port, { SUPERADMIN_PASSWORD: PW });
@@ -27,6 +27,7 @@ if (args.includes("scale")) {
       2: async () => (await import("./phase2-roles.mjs")).phase2(srv.base, dbPath, S),
       3: async () => (await import("./phase3-auth-input.mjs")).phase3(srv.base, dbPath, S),
       4: async () => (await import("./phase4-accuracy.mjs")).phase4(srv.base, dbPath, S),
+      6: async () => (await import("./phase6-fixes.mjs")).phase6(srv.base, dbPath, S),
     };
     for (const p of want) failed += await phases[p]();
   } finally {

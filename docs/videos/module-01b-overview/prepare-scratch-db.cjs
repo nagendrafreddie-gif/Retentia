@@ -1,4 +1,4 @@
-﻿// Makes a scratch copy of data/retentia.db for recording Module 01B. The live database is opened READ-ONLY.
+// Makes a scratch copy of data/retentia.db for recording Module 01B. The live database is opened READ-ONLY.
 // In the COPY only:
 //   - Daniel Ortiz (Company Admin) and Marcus Webb (CSM) get the demo password, so both can sign in on camera;
 //   - Daniel's profile is set to how Module 1 leaves it (Male avatar 2, Head of Customer Success, United States),
@@ -11,7 +11,7 @@ const D = nm("better-sqlite3"), bcrypt = nm("bcryptjs");
 const dest = path.resolve(process.argv[2] || "");
 const live = path.resolve("data/retentia.db");
 if (!process.argv[2] || dest === live) throw new Error("Give a scratch path that is not data/retentia.db");
-const PW = process.env.DEMO_PASSWORD || "Demo@2026";
+const PW = (process.env.DEMO_PASSWORD ?? (() => { throw new Error("Set DEMO_PASSWORD: there are no built-in demo passwords any more"); })());
 fs.mkdirSync(path.dirname(dest), { recursive: true });
 for (const s of ["", "-wal", "-shm"]) fs.rmSync(dest + s, { force: true });
 const src = new D(live, { readonly: true, fileMustExist: true });

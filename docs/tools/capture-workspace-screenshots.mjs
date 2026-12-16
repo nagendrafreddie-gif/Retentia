@@ -1,4 +1,4 @@
-﻿// Captures the 1440x900 screenshots used by docs/Retentia-Customer-User-Guide.md.
+// Captures the 1440x900 screenshots used by docs/Retentia-Customer-User-Guide.md.
 // Signs in to the fictional "Northstar Cloud" workspace as its own users (no impersonation banner):
 //   Alex Rivera (Company Admin), Jordan Lee (CSM) and Maya Chen (CEO).
 // Usage (app running on BASE_URL, default http://localhost:3000; back up data/retentia.db first):
@@ -11,7 +11,7 @@ import fs from "node:fs";
 import path from "node:path";
 
 const BASE = process.env.BASE_URL || "http://localhost:3000";
-const PW = process.env.DEMO_PASSWORD || "Demo@2026";
+const PW = (process.env.DEMO_PASSWORD ?? (() => { throw new Error("Set DEMO_PASSWORD: there are no built-in demo passwords any more"); })());
 const OUT = path.join(process.cwd(), "docs", "screenshots", "workspace");
 const SAMPLES = path.join(process.cwd(), "docs", "samples");
 fs.mkdirSync(OUT, { recursive: true });
