@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { FilterBar } from "@/components/filter-bar";
 import { requireTenant } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { lookups, scopedAccounts, valuesByAccount } from "@/lib/queries";
@@ -157,15 +158,13 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
           subtitle={`Live portfolio view · ${rows.length} account(s) in your view${buName ? ` · ${buName} incl. sub-units` : ""} · updated ${generated}`}
           actions={<PrintButton fileName={fileName} />}
         />
-        <form className="-mt-2 flex flex-wrap items-center gap-2">
+        <FilterBar className="-mt-2 flex flex-wrap items-center gap-2" active={!!buSel} clearHref="/w/dashboard">
           <label htmlFor="dash-bu" className="text-xs font-medium text-slate-500">Internal business unit</label>
           <select id="dash-bu" name="bu" defaultValue={buSel} className="input w-64">
             <option value="">All internal units in my view</option><option value="none">No unit</option>
             {bus.map((b) => <option key={b.id} value={b.id}>{b.label}</option>)}
           </select>
-          <button className="btn-secondary">Apply</button>
-          {buSel && <Link href="/w/dashboard" className="btn-ghost">Clear</Link>}
-        </form>
+        </FilterBar>
       </div>
 
       {rows.length === 0 ? <Empty>No accounts in this view yet.</Empty> : (

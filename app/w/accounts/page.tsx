@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { FilterBar } from "@/components/filter-bar";
 import { requireTenant } from "@/lib/auth";
 import { lookups, metricLites, parentFamilies, parentOptions, renewalDays, scopedAccounts, valuesByAccount, type AccountFilters, type AccountRow } from "@/lib/queries";
 import { statusFromParam, statusLabel } from "@/lib/status";
@@ -75,12 +76,12 @@ export default async function AccountsPage({ searchParams }: { searchParams: Pro
           </>
         }
       />
-      <form className="mb-4 flex flex-wrap gap-2">
-        <input name="q" defaultValue={f.q ?? ""} placeholder="Search account" className="input w-56" />
-        <select name="status" defaultValue={statusSel} className="input w-36">
+      <FilterBar active={!!qs} clearHref={rollup ? "/w/accounts?rollup=1" : "/w/accounts"}>
+        <input name="q" defaultValue={f.q ?? ""} placeholder="Search account" className="input w-56" aria-label="Search account" />
+        <select name="status" defaultValue={statusSel} className="input w-36" aria-label="Health status">
           <option value="">All statuses</option><option value="red">Red</option><option value="amber">Amber</option><option value="green">Green</option><option value="unscored">Not scored</option>
         </select>
-        <select name="owner" defaultValue={f.owner ?? ""} className="input w-48">
+        <select name="owner" defaultValue={f.owner ?? ""} className="input w-48" aria-label="Owner">
           <option value="">All owners</option><option value="none">Unassigned</option>
           {users.filter((u) => u.status === "active").map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
         </select>
@@ -101,14 +102,12 @@ export default async function AccountsPage({ searchParams }: { searchParams: Pro
           <option value="">Any renewal date</option>
           {renewalOpts.map((d) => <option key={d} value={`${d}d`}>Renewing ≤ {d} days</option>)}
         </select>
-        <select name="role" defaultValue={f.role ?? ""} className="input w-44">
+        <select name="role" defaultValue={f.role ?? ""} className="input w-44" aria-label="Owner role">
           <option value="">Any owner role</option>
           {roles.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
         </select>
         {rollup && <input type="hidden" name="rollup" value="1" />}
-        <button className="btn-secondary">Filter</button>
-        {qs && <Link href={rollup ? "/w/accounts?rollup=1" : "/w/accounts"} className="btn-ghost">Clear</Link>}
-      </form>
+      </FilterBar>
       {families.length > 0 && (
         <div className="mb-3 flex items-center gap-2 text-sm">
           <Link href={withRollup(!rollup)} className={rollup ? "btn-primary" : "btn-secondary"} aria-pressed={rollup}>{rollup ? "✓ " : ""}Show Family Roll-Up</Link>

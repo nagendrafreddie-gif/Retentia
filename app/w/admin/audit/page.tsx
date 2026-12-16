@@ -1,6 +1,7 @@
 import { requireTenantAdmin } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { PageHeader } from "@/components/ui";
+import { FilterBar } from "@/components/filter-bar";
 import { AuditTable, type AuditRow } from "@/components/audit-table";
 
 export default async function CompanyAudit({ searchParams }: { searchParams: Promise<{ q?: string }> }) {
@@ -16,7 +17,7 @@ export default async function CompanyAudit({ searchParams }: { searchParams: Pro
   return (
     <div className="max-w-6xl">
       <PageHeader title="Company Audit Log" subtitle="User, configuration, account and metric changes in this workspace (latest 500)." />
-      <form className="mb-4 flex gap-2"><input name="q" defaultValue={q ?? ""} placeholder="Search action, details or user" className="input w-80" /><button className="btn-secondary">Search</button></form>
+      <FilterBar active={!!q} clearHref="/w/admin/audit"><input name="q" defaultValue={q ?? ""} placeholder="Search action, details or user" className="input w-80" aria-label="Search action, details or user" /></FilterBar>
       <AuditTable rows={rows} />
     </div>
   );

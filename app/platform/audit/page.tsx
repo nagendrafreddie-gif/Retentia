@@ -1,5 +1,6 @@
 import { db } from "@/lib/db";
 import { PageHeader } from "@/components/ui";
+import { FilterBar } from "@/components/filter-bar";
 import { AuditTable, type AuditRow } from "@/components/audit-table";
 
 export default async function PlatformAudit({ searchParams }: { searchParams: Promise<{ tenant?: string; q?: string }> }) {
@@ -16,14 +17,13 @@ export default async function PlatformAudit({ searchParams }: { searchParams: Pr
   return (
     <div className="max-w-6xl">
       <PageHeader title="Platform Audit Log" subtitle="Every Super Admin action, including actions taken while inspecting a company workspace (latest 500)." />
-      <form className="mb-4 flex flex-wrap gap-2">
-        <select name="tenant" defaultValue={sp.tenant ?? ""} className="input w-56">
+      <FilterBar active={!!(sp.tenant || sp.q)} clearHref="/platform/audit">
+        <select name="tenant" defaultValue={sp.tenant ?? ""} className="input w-56" aria-label="Company">
           <option value="">All companies</option>
           {tenants.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
         </select>
-        <input name="q" defaultValue={sp.q ?? ""} placeholder="Search action or details" className="input w-64" />
-        <button className="btn-secondary">Filter</button>
-      </form>
+        <input name="q" defaultValue={sp.q ?? ""} placeholder="Search action or details" className="input w-64" aria-label="Search action or details" />
+      </FilterBar>
       <AuditTable rows={rows} showTenant showAccount={false} />
     </div>
   );

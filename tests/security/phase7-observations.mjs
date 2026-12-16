@@ -25,6 +25,7 @@ export async function phase7(base, dbPath, S) {
   };
   try {
     await obs0006Required(t, base, S, page);
+    await obs0014AutoFilters(t, base, S, page);
   } finally {
     await browser.close();
   }
@@ -81,4 +82,58 @@ async function obs0006Required(t, base, S, page) {
     });
     t.check(A, "edit user: clearing the Name is stopped by the browser", blocked);
   }
+}
+
+// ---------------------------------------------------------------- OBS-0014: filters apply themselves, Clear resets
+async function obs0014AutoFilters(t, base, S, page) {
+  const A = "OBS-0014 auto filters";
+  const noApplyButton = (p) => p.evaluate(() => ![...document.querySelectorAll("form[role=search] button")]
+    .some((b) => /^(filter|apply|search)$/i.test(b.textContent.trim()) && b.offsetParent !== null));
+  const waitUrl = (p, re) => p.waitForURL(re, { timeout: 5000 }).then(() => true, () => false);
+
+  // Platform Audit Log: picking a company filters at once
+  let p = await page(SA_EMAIL);
+  await p.goto(base + "/platform/audit");
+  t.check(A, "platform audit: no Filter button to click", await noApplyButton(p));
+  t.check(A, "platform audit: no Clear button while nothing is filtered", (await p.getByRole("button", { name: "Clear" }).count()) === 0);
+  await p.getByLabel("Company").selectOption(String(S.victim.tenantId));
+  const filtered = await waitUrl(p, new RegExp(`tenant=${S.victim.tenantId}`));
+  await p.waitForLoadState("networkidle");
+  const companies = await p.$$eval("table tbody tr", (rs) => rs.map((r) => r.textContent));
+  t.check(A, "platform audit: choosing a company filters immediately (URL and rows)",
+    filtered && companies.length > 0 && companies.every((x) => x.includes(S.victim.name) || !x.includes(S.attacker.name)), { url: p.url(), rows: companies.length });
+  await p.getByRole("button", { name: "Clear" }).click();
+  const cleared = await waitUrl(p, /\/platform\/audit$/);
+  t.check(A, "platform audit: Clear removes the filter and resets the dropdown",
+    cleared && (await p.getByLabel("Company").inputValue()) === "", p.url());
+
+  // Accounts: dropdown applies at once, search applies after a short pause, Clear resets everything
+  p = await page(S.victim.emails.admin);
+  await p.goto(base + "/w/accounts");
+  t.check(A, "accounts: no Filter button to click", await noApplyButton(p));
+  await p.getByLabel("Health status").selectOption("red");
+  t.check(A, "accounts: choosing a status filters immediately", await waitUrl(p, /status=red/), p.url());
+  const name = S.victim.accountNames?.[0] ?? "";
+  const word = name.split(" ")[0] || "a";
+  await p.getByLabel("Search account").fill(word);
+  t.check(A, "accounts: typing in search filters after a short pause, keeping the status filter",
+    await waitUrl(p, new RegExp(`(?=.*status=red)(?=.*q=${encodeURIComponent(word)})`)), p.url());
+  t.check(A, "accounts: the search box keeps focus while results update",
+    await p.evaluate(() => document.activeElement?.getAttribute("name") === "q"));
+  await p.getByRole("button", { name: "Clear" }).click();
+  const accCleared = await waitUrl(p, /\/w\/accounts$/);
+  t.check(A, "accounts: Clear resets search and dropdowns",
+    accCleared && (await p.getByLabel("Search account").inputValue()) === "" && (await p.getByLabel("Health status").inputValue()) === "", p.url());
+
+  // Dashboard and Company Audit Log use the same bar
+  await p.goto(base + "/w/dashboard");
+  const bu = await p.$$eval("#dash-bu option", (os) => os.map((o) => o.value).find((v) => /^\d+$/.test(v)));
+  if (bu) {
+    await p.selectOption("#dash-bu", bu);
+    t.check(A, "dashboard: choosing a business unit applies at once", await waitUrl(p, new RegExp(`bu=${bu}`)), p.url());
+  }
+  t.check(A, "dashboard: no Apply button to click", await noApplyButton(p));
+  await p.goto(base + "/w/admin/audit");
+  await p.getByLabel("Search action, details or user").fill("user");
+  t.check(A, "company audit: typing filters without a Search button", await waitUrl(p, /q=user/) && (await noApplyButton(p)), p.url());
 }
