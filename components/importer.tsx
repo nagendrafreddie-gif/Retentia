@@ -8,6 +8,7 @@ import { createLookupAction } from "@/app/actions/org";
 import { MetricFields, type MetricFormDefaults } from "./metric-form";
 import { FORMAT_LABEL } from "@/lib/metric-utils";
 import { excelSerialToIso, parseCalendarDate, type DateOrder } from "@/lib/dates";
+import { dupKey } from "@/lib/text-input";
 import type { Metric, MetricFormat } from "@/lib/types";
 
 interface M { id: number; name: string; format: MetricFormat }
@@ -80,6 +81,8 @@ export function Importer({ metrics: initialMetrics, users, bus: initialBus }: { 
   const [result, setResult] = useState<ImportResult | null>(null);
   const [parseErr, setParseErr] = useState("");
   const [dateOrder, setDateOrder] = useState<DateOrder | "">("");
+  const [lines, setLines] = useState<number[]>([]); // spreadsheet row number of each data row
+  const [dupChoice, setDupChoice] = useState<Record<string, number | "skip">>({});
   const [pending, start] = useTransition();
   // pick up server-side changes (new units / metrics) after router.refresh()
   useEffect(() => setBus(initialBus), [initialBus]);
@@ -106,7 +109,10 @@ export function Importer({ metrics: initialMetrics, users, bus: initialBus }: { 
       grid.push(row);
     }
     const hdr = (grid[0] ?? []).map((c, i) => (c.v == null || String(c.v).trim() === "" ? `Column ${i + 1}` : String(c.v).trim()));
-    const body = grid.slice(1).filter((r) => r.some((c) => c.v !== null && String(c.v).trim() !== ""));
+    const keep = grid.map((r, i) => i > 0 && r.some((c) => c.v !== null && String(c.v).trim() !== ""));
+    const body = grid.filter((_, i) => keep[i]);
+    setLines(grid.map((_, i) => range.s.r + i + 1).filter((_, i) => keep[i]));
+    setDupChoice({});
     setSheet(name);
     setHeaders(hdr);
     setRows(body);
@@ -159,8 +165,9 @@ export function Importer({ metrics: initialMetrics, users, bus: initialBus }: { 
   }
 
   function build(): ImportRow[] {
-    return rows.map((r) => {
-      const row: ImportRow = { name: String(r[nameCol]?.v ?? "").trim(), metrics: {} };
+    return rows.flatMap((r, i) => {
+      if (dupExcluded.has(i)) return [];
+      const row: ImportRow = { name: String(r[nameCol]?.v ?? "").trim(), line: lines[i], metrics: {} };
       if (ownerCol >= 0) {
         const raw = String(r[ownerCol]?.v ?? "").trim();
         const id = raw ? ownerFor(raw) : defaultOwner;
@@ -174,10 +181,10 @@ export function Importer({ metrics: initialMetrics, users, bus: initialBus }: { 
       if (renewalCol >= 0) row.renewal = renewalText(r[renewalCol]);
       if (parentCol >= 0) { const v = String(r[parentCol]?.v ?? "").trim(); row.parentName = v || null; }
       if (segCol >= 0) { const v = String(r[segCol]?.v ?? "").trim(); row.childSegment = v || null; }
-      map.forEach((t, i) => {
-        if (t.startsWith("m:")) row.metrics[t.slice(2)] = { v: r[i]?.v ?? null, w: r[i]?.w };
+      map.forEach((t, c) => {
+        if (t.startsWith("m:")) row.metrics[t.slice(2)] = { v: r[c]?.v ?? null, w: r[c]?.w };
       });
-      return row;
+      return [row];
     });
   }
 
@@ -197,6 +204,20 @@ export function Importer({ metrics: initialMetrics, users, bus: initialBus }: { 
     return { ambiguous, invalid, sample, everAmbiguous };
   }, [rows, renewalCol, dateOrder]);
   const needsDateOrder = dateCheck.everAmbiguous && !dateOrder;
+
+  // the same account more than once in the file: never merged, the user picks the row to keep
+  const dupGroups = useMemo(() => {
+    if (nameCol < 0) return [] as { key: string; name: string; idx: number[] }[];
+    const g = new Map<string, number[]>();
+    rows.forEach((r, i) => { const k = dupKey(r[nameCol]?.v); if (k) g.set(k, [...(g.get(k) ?? []), i]); });
+    return [...g.entries()].filter(([, idx]) => idx.length > 1).map(([key, idx]) => ({ key, name: String(rows[idx[0]][nameCol]?.v ?? "").trim(), idx }));
+  }, [rows, nameCol]);
+  const dupExcluded = new Set<number>();
+  for (const grp of dupGroups) { const c = dupChoice[grp.key]; grp.idx.forEach((i) => { if (c === undefined || c === "skip" || c !== i) dupExcluded.add(i); }); }
+  const dupOpen = dupGroups.filter((grp) => dupChoice[grp.key] === undefined).length;
+  const chooseAll = (pick: "first" | "last" | "skip") =>
+    setDupChoice(Object.fromEntries(dupGroups.map((grp) => [grp.key, pick === "skip" ? "skip" : pick === "first" ? grp.idx[0] : grp.idx[grp.idx.length - 1]])));
+  const rowSummary = (r: Cell[]) => map.map((t, c) => (t && c !== nameCol ? `${headers[c]}: ${(r[c]?.w ?? String(r[c]?.v ?? "")) || "(blank)"}` : null)).filter(Boolean).slice(0, 6).join(" · ");
 
   const unmatchedOwners = ownerVals.filter((v) => !ownerFor(v));
   const unmatchedBus = buVals.filter((v) => !buFor(v) || buFor(v) === "-1");
@@ -322,6 +343,33 @@ export function Importer({ metrics: initialMetrics, users, bus: initialBus }: { 
           <p className="muted mb-3">Accounts are matched by name (case-insensitive): existing ones are updated, new ones created. Scores recalculate automatically.
             {parentCol >= 0 && " Rows with a Parent Account Name become Child accounts of that parent (it may be another row in this file); a new child with no owner inherits the parent's CSM."}</p>
           {nameCol < 0 && <p className="mb-2 text-sm text-rose-600">Map a column to Account Name to continue.</p>}
+          {dupGroups.length > 0 && (
+            <div className="mb-3 rounded-md border border-amber-300 bg-amber-50 p-3 text-sm" data-testid="duplicates">
+              <p className="font-medium text-amber-900">{dupGroups.length} account name(s) appear more than once in this file ({dupGroups.reduce((s, g) => s + g.idx.length, 0)} rows). Nothing is merged: choose the row to keep for each{dupOpen ? `, ${dupOpen} still to choose` : ""}.</p>
+              <div className="mt-2 flex flex-wrap gap-2 text-xs">
+                <button type="button" className="btn-secondary" onClick={() => chooseAll("first")}>Keep the first row of each</button>
+                <button type="button" className="btn-secondary" onClick={() => chooseAll("last")}>Keep the last row of each</button>
+                <button type="button" className="btn-secondary" onClick={() => chooseAll("skip")}>Skip all duplicated names</button>
+              </div>
+              <div className="mt-3 max-h-80 space-y-3 overflow-y-auto">
+                {dupGroups.slice(0, 200).map((grp) => (
+                  <fieldset key={grp.key} className="rounded border border-amber-200 bg-white p-2">
+                    <legend className="px-1 text-xs font-semibold text-slate-700">{grp.name}</legend>
+                    {grp.idx.map((i) => (
+                      <label key={i} className="flex items-start gap-2 py-0.5 text-xs">
+                        <input type="radio" name={`dup-${grp.key}`} checked={dupChoice[grp.key] === i} onChange={() => setDupChoice({ ...dupChoice, [grp.key]: i })} aria-label={`Keep row ${lines[i]} for ${grp.name}`} />
+                        <span><strong>Row {lines[i]}</strong> {rowSummary(rows[i])}</span>
+                      </label>
+                    ))}
+                    <label className="flex items-center gap-2 py-0.5 text-xs text-slate-600">
+                      <input type="radio" name={`dup-${grp.key}`} checked={dupChoice[grp.key] === "skip"} onChange={() => setDupChoice({ ...dupChoice, [grp.key]: "skip" })} /> Skip all rows for this name
+                    </label>
+                  </fieldset>
+                ))}
+                {dupGroups.length > 200 && <p className="text-xs text-amber-800">{dupGroups.length - 200} more: use the buttons above to choose for all.</p>}
+              </div>
+            </div>
+          )}
           {dateCheck.everAmbiguous && (
             <div className="mb-3 rounded-md border border-amber-300 bg-amber-50 p-3 text-sm" data-testid="date-order">
               <p className="font-medium text-amber-900">Some renewal dates can be read two ways, e.g. row {(dateCheck.ambiguous[0] ?? { line: "?" }).line}: &quot;{dateCheck.ambiguous[0]?.text ?? "03/04/2027"}&quot;. How are dates written in this file?</p>
@@ -341,11 +389,11 @@ export function Importer({ metrics: initialMetrics, users, bus: initialBus }: { 
               <ul className="mt-1 list-disc pl-5">{dateCheck.invalid.slice(0, 10).map((x) => <li key={x.line}>Row {x.line}: {x.error}</li>)}</ul>
             </div>
           )}
-          <button className="btn-primary" disabled={nameCol < 0 || pending || rows.length === 0 || needsDateOrder} onClick={() => start(async () => {
+          <button className="btn-primary" disabled={nameCol < 0 || pending || rows.length === 0 || needsDateOrder || dupOpen > 0} onClick={() => start(async () => {
             const r = await importAccountsAction({ fileName, rows: build(), blankClears, dateOrder: dateOrder || undefined });
             setResult(r);
             router.refresh();
-          })}>{pending ? "Importing…" : `Import ${rows.length} row(s)`}</button>
+          })}>{pending ? "Importing…" : `Import ${rows.length - dupExcluded.size} row(s)`}</button>
           {result?.error && <p className="mt-3 text-sm text-rose-600">{result.error}</p>}
           {result && !result.error && (
             <div className="mt-4 rounded-md bg-emerald-50 p-4 text-sm">

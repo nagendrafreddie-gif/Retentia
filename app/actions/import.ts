@@ -8,11 +8,13 @@ import { recalcAccounts } from "@/lib/scoring";
 import { syncRenewalCountdown } from "@/lib/renewal-sync";
 import { assertValidParent } from "@/lib/hierarchy";
 import { cleanLabel } from "@/lib/hierarchy-shared";
-import { formulaError, lengthError, TEXT_LIMITS } from "@/lib/text-input";
+import { dupKey, formulaError, lengthError, TEXT_LIMITS } from "@/lib/text-input";
 import { parseCalendarDate, type DateOrder } from "@/lib/dates";
 
 export interface ImportRow {
   name: string;
+  /** row number in the spreadsheet (header = 1); defaults to the position in the list + 2 */
+  line?: number;
   ownerId?: number | null; // undefined = not mapped (leave as is)
   buId?: number | null;
   renewal?: string | null;
@@ -45,14 +47,24 @@ export async function importAccountsAction(payload: { fileName: string; rows: Im
   const findAcc = db().prepare("SELECT * FROM accounts WHERE tenant_id = ? AND name = ? COLLATE NOCASE");
   // per row: account id, whether it was created now, and the change log (written after both passes)
   const done: { line: number; name: string; id: number; isNew: boolean; changes: string[] }[] = [];
+  const lineOf = (r: ImportRow, i: number) => (Number.isInteger(r.line) && r.line! > 1 ? r.line! : i + 2);
+  // the same account twice in one file is never merged silently: the preview asks which row to keep,
+  // and any duplicates that still arrive here are all skipped with a message
+  const byName = new Map<string, number[]>();
+  payload.rows.forEach((r, i) => { const k = dupKey(r.name); if (k) byName.set(k, [...(byName.get(k) ?? []), lineOf(r, i)]); });
 
   tx(() => {
     // pass 1: create / update every account and its metrics
     payload.rows.forEach((r, i) => {
-      const line = i + 2; // header is row 1
+      const line = lineOf(r, i); // header is row 1
       const name = String(r.name ?? "").trim();
       if (!name) { errors.push(`Row ${line}: missing Account Name — skipped`); return; }
       const shown = name.length > 60 ? name.slice(0, 57) + "…" : name; // keep messages readable
+      const twins = byName.get(dupKey(name))!;
+      if (twins.length > 1) {
+        errors.push(`Row ${line} (${shown}): duplicate Account Name, also on row ${twins.filter((x) => x !== line).join(", ")}; choose which row to keep in the import preview — skipped`);
+        return;
+      }
       try {
         // H4: over-long text is refused, not cut short silently
         for (const e of [lengthError("Account Name", name), lengthError("Parent Account Name", r.parentName), lengthError("Child segment", r.childSegment, TEXT_LIMITS.segment)])
@@ -101,7 +113,7 @@ export async function importAccountsAction(payload: { fileName: string; rows: Im
     // pass 2: link Child accounts to Parents (a parent may appear anywhere in the file, or already exist)
     payload.rows.forEach((r, i) => {
       if (r.parentName === undefined && r.childSegment === undefined) return;
-      const d = byLine.get(i + 2);
+      const d = byLine.get(lineOf(r, i));
       if (!d) return;
       try {
         const cur = db().prepare("SELECT parent_account_id, child_segment_label, owner_id FROM accounts WHERE id = ? AND tenant_id = ?")

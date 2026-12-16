@@ -48,3 +48,6 @@ export function excelSafe(v: unknown): unknown {
 export function csvSafe(v: unknown): unknown {
   return typeof v === "string" && formulaLike(v) ? `'${v}` : v;
 }
+
+/** Key for spotting the same account twice in an import: case, outer spaces and repeated spaces ignored. */
+export const dupKey = (name: unknown) => String(name ?? "").trim().replace(/\s+/g, " ").toLowerCase();
