@@ -1,0 +1,31 @@
+import "server-only";
+import * as XLSX from "@e965/xlsx";
+
+export function xlsxResponse(sheets: Record<string, Record<string, unknown>[] | unknown[][]>, filename: string, headersFor?: Record<string, string[]>) {
+  const wb = XLSX.utils.book_new();
+  for (const [name, rows] of Object.entries(sheets)) {
+    let ws: XLSX.WorkSheet;
+    if (rows.length && Array.isArray(rows[0])) ws = XLSX.utils.aoa_to_sheet(rows as unknown[][]);
+    else if (rows.length) ws = XLSX.utils.json_to_sheet(rows as Record<string, unknown>[]);
+    else ws = XLSX.utils.aoa_to_sheet([headersFor?.[name] ?? ["(no rows)"]]);
+    XLSX.utils.book_append_sheet(wb, ws, name.slice(0, 31));
+  }
+  const buf = XLSX.write(wb, { type: "buffer", bookType: "xlsx" }) as Buffer;
+  return new Response(new Uint8Array(buf), {
+    headers: {
+      "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      "Content-Disposition": `attachment; filename="${filename}"`,
+    },
+  });
+}
+
+export function csvResponse(rows: Record<string, unknown>[], filename: string) {
+  const ws = XLSX.utils.json_to_sheet(rows);
+  const csv = XLSX.utils.sheet_to_csv(ws);
+  return new Response("﻿" + csv, {
+    headers: { "Content-Type": "text/csv; charset=utf-8", "Content-Disposition": `attachment; filename="${filename}"` },
+  });
+}
+
+export const stamp = () => new Date().toISOString().slice(0, 10);
+export const safe = (s: string) => s.replace(/[^a-z0-9-]+/gi, "-").replace(/^-|-$/g, "").toLowerCase();

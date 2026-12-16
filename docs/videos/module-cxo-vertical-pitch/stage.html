@@ -1,0 +1,385 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Retentia CXO vertical pitch stage (1080x1920)</title>
+<!--
+  The whole video is drawn by this page: build.mjs loads it at 1080x1920, sets window.TL (the timeline),
+  then calls render(t) for every frame and screenshots it. render(t) is a pure function of t: no CSS transitions,
+  no timers, so every frame is reproducible.
+  Safe zone: content stays between y=180 and y=1580 (340 px clear at the bottom for app UI overlays).
+-->
+<style>
+  :root {
+    --navy: #060D1F; --cyan: #0EA5E9; --cyan2: #38BDF8;
+    --slate: #0F172A; --slate2: #1E293B; --surface: #F8FAFC; --indigo: #4F46E5; --indigo2: #818CF8; --indigo3: #A5B4FC;
+    --muted: #94A3B8;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 1080px; height: 1920px; overflow: hidden; background: var(--slate); }
+  body { font-family: "Segoe UI Variable Display", "Segoe UI", Inter, Arial, sans-serif; color: #fff; -webkit-font-smoothing: antialiased; }
+  .layer { position: absolute; inset: 0; will-change: opacity, transform; }
+  .center { display: flex; flex-direction: column; align-items: center; text-align: center; }
+
+  /* ---------- backgrounds ---------- */
+  #bg-navy { background: radial-gradient(1200px 900px at 50% 38%, #0B1B3D 0%, var(--navy) 62%); }
+  #bg-navy .grid { position: absolute; inset: 0; opacity: .22;
+    background-image: linear-gradient(rgba(56,189,248,.18) 1px, transparent 1px), linear-gradient(90deg, rgba(56,189,248,.18) 1px, transparent 1px);
+    background-size: 90px 90px; mask-image: radial-gradient(800px 900px at 50% 45%, #000 30%, transparent 75%); }
+  #bg-slate { background: radial-gradient(1100px 800px at 50% 30%, #1B2350 0%, var(--slate) 60%); }
+  #bg-slate .glow { position: absolute; width: 1400px; height: 1400px; left: -160px; top: 560px; border-radius: 50%;
+    background: radial-gradient(circle, rgba(79,70,229,.30) 0%, rgba(79,70,229,0) 62%); }
+
+  /* ---------- hook ---------- */
+  #hook .logo { position: absolute; top: 214px; left: 50%; width: 330px; transform: translateX(-50%); }
+  #hook .q1 { position: absolute; top: 500px; left: 70px; right: 70px; font-size: 78px; font-weight: 800; line-height: 1.08; letter-spacing: -1.5px; }
+  #hook .big { position: absolute; top: 720px; left: 0; right: 0; font-size: 300px; font-weight: 900; line-height: 1; letter-spacing: -10px;
+    background: linear-gradient(180deg, #7DD3FC, var(--cyan)); -webkit-background-clip: text; color: transparent; }
+  #hook .q2 { position: absolute; top: 1050px; left: 70px; right: 70px; font-size: 78px; font-weight: 800; line-height: 1.08; letter-spacing: -1.5px; }
+  #hook .meter { position: absolute; top: 1290px; left: 140px; width: 800px; height: 40px; border-radius: 20px; background: rgba(56,189,248,.14); overflow: hidden; border: 2px solid rgba(56,189,248,.35); }
+  #hook .meter i { position: absolute; top: 0; bottom: 0; right: 0; background: repeating-linear-gradient(135deg, rgba(56,189,248,.55) 0 14px, rgba(56,189,248,.25) 14px 28px); }
+  #hook .meter b { position: absolute; top: 0; bottom: 0; left: 0; width: 20%; background: var(--cyan); }
+  #hook .legend { position: absolute; top: 1352px; left: 140px; width: 800px; display: flex; justify-content: space-between; font-size: 28px; color: #BAE6FD; font-weight: 600; }
+
+  /* ---------- launch ---------- */
+  #launch .pilot { position: absolute; top: 400px; left: 50%; width: 600px; transform: translateX(-50%); }
+  #launch .kicker { position: absolute; top: 565px; left: 0; right: 0; font-size: 46px; font-weight: 600; color: #BAE6FD; letter-spacing: .5px; }
+  #launch .emblem { position: absolute; top: 700px; left: 50%; width: 300px; height: 300px; margin-left: -150px; border-radius: 56px; box-shadow: 0 30px 90px rgba(79,70,229,.55); }
+  #launch .word { position: absolute; top: 1025px; left: 0; right: 0; font-size: 150px; font-weight: 800; letter-spacing: -4px; }
+  #launch .sub { position: absolute; top: 1215px; left: 90px; right: 90px; font-size: 44px; font-weight: 500; color: #CBD5E1; line-height: 1.25; }
+  #launch .burst { position: absolute; top: 850px; left: 540px; width: 10px; height: 10px; border-radius: 50%; border: 6px solid var(--indigo2); }
+
+  /* ---------- promise ---------- */
+  #promise .brand { position: absolute; top: 230px; left: 0; right: 0; display: flex; align-items: center; justify-content: center; gap: 28px; }
+  #promise .brand img { width: 120px; height: 120px; border-radius: 26px; }
+  #promise .brand span { font-size: 92px; font-weight: 800; letter-spacing: -2px; }
+  #promise .lead { position: absolute; top: 450px; left: 60px; right: 60px; font-size: 44px; font-weight: 600; color: #CBD5E1; text-align: center; line-height: 1.2; }
+  #promise .qs { position: absolute; top: 640px; left: 90px; right: 90px; display: flex; flex-direction: column; gap: 40px; }
+  .qcard { display: flex; align-items: center; gap: 34px; padding: 40px 44px; border-radius: 34px; background: rgba(248,250,252,.06); border: 2px solid rgba(165,180,252,.28); }
+  .qcard b { flex: none; width: 96px; height: 96px; border-radius: 26px; background: var(--indigo); display: flex; align-items: center; justify-content: center; font-size: 54px; font-weight: 800; }
+  .qcard span { font-size: 56px; font-weight: 700; line-height: 1.1; text-align: left; }
+
+  /* ---------- phone scenes ---------- */
+  #heads { }
+  .head { position: absolute; top: 196px; left: 70px; right: 70px; }
+  .head .eyebrow { display: flex; justify-content: space-between; align-items: center; font-size: 26px; font-weight: 700; letter-spacing: 4px; color: var(--indigo3); text-transform: uppercase; }
+  .head .eyebrow em { font-style: normal; letter-spacing: .5px; text-transform: none; font-size: 22px; font-weight: 600; color: #94A3B8; border: 1.5px solid rgba(148,163,184,.4); border-radius: 999px; padding: 4px 16px; }
+  .head h1 { margin-top: 16px; font-size: 66px; font-weight: 800; line-height: 1.06; letter-spacing: -1.5px; }
+
+  .phone { position: absolute; width: 468px; height: 1010px; border-radius: 64px; background: #05070D; padding: 14px;
+    box-shadow: 0 0 0 2px #2B3346, 0 40px 120px rgba(0,0,0,.55), 0 0 140px rgba(79,70,229,.25); }
+  .phone .screen { position: relative; width: 440px; height: 982px; border-radius: 50px; overflow: hidden; background: #fff; }
+  .phone .status { position: absolute; top: 0; left: 0; right: 0; height: 30px; background: #fff; z-index: 3; display: flex; justify-content: space-between; align-items: center; padding: 0 34px 0 40px; font-size: 15px; font-weight: 700; color: #0F172A; }
+  .phone .status .bars { display: flex; gap: 6px; align-items: center; }
+  .phone .status .bars i { display: inline-block; width: 22px; height: 11px; border: 1.6px solid #0F172A; border-radius: 3px; position: relative; }
+  .phone .status .bars i::after { content: ""; position: absolute; inset: 1.5px; right: 5px; background: #0F172A; border-radius: 1px; }
+  .phone .island { position: absolute; top: 8px; left: 50%; width: 118px; height: 30px; margin-left: -59px; border-radius: 16px; background: #05070D; z-index: 5; }
+  .phone .view { position: absolute; top: 30px; left: 0; width: 440px; height: 952px; overflow: hidden; }
+  .phone .view img { position: absolute; left: 0; top: 0; width: 440px; will-change: transform, opacity; }
+  .phone .home { position: absolute; bottom: 9px; left: 50%; width: 150px; height: 6px; margin-left: -75px; border-radius: 3px; background: rgba(15,23,42,.55); z-index: 4; }
+  .phone .view .fixedtop { position: absolute; left: 0; top: 0; width: 440px; overflow: hidden; z-index: 3; }
+  .tap { position: absolute; border-radius: 50%; border: 5px solid var(--indigo); background: rgba(79,70,229,.18); z-index: 4; }
+  .hl { position: absolute; border-radius: 16px; border: 4px solid var(--indigo); box-shadow: 0 0 0 8px rgba(79,70,229,.18); z-index: 4; }
+
+  .chip { position: absolute; width: 300px; padding: 24px 26px 24px 30px; border-radius: 28px; background: var(--surface); color: var(--slate);
+    box-shadow: 0 24px 60px rgba(2,6,23,.45); border-left: 10px solid var(--indigo); z-index: 10; }
+  .chip .v { font-size: 52px; font-weight: 800; line-height: 1; letter-spacing: -1px; }
+  .chip .v.red { color: #E11D48; } .chip .v.green { color: #059669; } .chip .v.ind { color: var(--indigo); }
+  .chip .l { margin-top: 8px; font-size: 25px; font-weight: 600; color: #475569; line-height: 1.2; }
+  .chip.t .v { font-size: 36px; letter-spacing: -.5px; line-height: 1.1; color: var(--slate); }
+
+  .plabel { position: absolute; text-align: center; font-size: 30px; font-weight: 700; line-height: 1.2; }
+  .plabel small { display: block; font-size: 24px; font-weight: 600; color: var(--indigo3); margin-top: 4px; }
+
+  /* ---------- outro ---------- */
+  #outro .top { position: absolute; top: 200px; left: 0; right: 0; display: flex; align-items: center; justify-content: center; gap: 26px; }
+  #outro .emblem { width: 104px; height: 104px; border-radius: 24px; box-shadow: 0 18px 60px rgba(79,70,229,.6); }
+  #outro .title { font-size: 66px; font-weight: 800; letter-spacing: -1.5px; white-space: nowrap; }
+  #outro .title .dot { color: var(--indigo3); } #outro .title .by { font-weight: 500; color: #CBD5E1; } #outro .title .ai { color: var(--cyan); }
+  #outro .tagline { position: absolute; top: 330px; left: 0; right: 0; text-align: center; font-size: 34px; font-weight: 700; letter-spacing: 6px; text-transform: uppercase; color: var(--indigo3); }
+  #outro .col { position: absolute; top: 520px; left: 478px; width: 552px; }
+  #outro .watch .k { font-size: 31px; font-weight: 600; color: #CBD5E1; }
+  #outro .watch .url { margin-top: 10px; font-size: 44px; font-weight: 800; line-height: 1.12; letter-spacing: -.5px; color: #fff; }
+  #outro .qr { margin-top: 40px; display: inline-flex; flex-direction: column; align-items: center; gap: 10px; padding: 16px 16px 12px; border-radius: 26px; background: #fff; box-shadow: 0 18px 50px rgba(2,6,23,.45); }
+  #outro .qr img { width: 196px; height: 196px; display: block; }
+  #outro .qr span { font-size: 21px; font-weight: 700; color: var(--slate); letter-spacing: .5px; }
+  #outro .mail { margin-top: 44px; font-size: 32px; font-weight: 600; line-height: 1.35; color: #CBD5E1; }
+  #outro .mail b { font-size: 40px; font-weight: 800; color: #fff; letter-spacing: -.3px; }
+
+  /* ---------- captions ---------- */
+  #cap { position: absolute; left: 50px; right: 50px; bottom: 360px; display: flex; flex-direction: column; align-items: center; gap: 6px; z-index: 50; }
+  #cap .line { display: inline-block; padding: 6px 24px 10px; border-radius: 18px; background: rgba(2,6,23,.78); font-size: 52px; font-weight: 800; line-height: 1.15; letter-spacing: -.3px; color: #fff; white-space: nowrap; }
+  #cap .line s { text-decoration: none; color: #A5B4FC; }
+  #cap.navy .line s { color: #7DD3FC; }
+</style>
+</head>
+<body>
+  <div id="bg-navy" class="layer"><div class="grid"></div></div>
+  <div id="bg-slate" class="layer"><div class="glow"></div></div>
+
+  <div id="hook" class="layer center">
+    <img class="logo" src="assets/pilotopsai-logo-white.png" alt="">
+    <div class="q1">Paying for a customer<br>success suite where</div>
+    <div class="big">80%</div>
+    <div class="q2">of features sit unused?</div>
+    <div class="meter"><b></b><i></i></div>
+    <div class="legend"><span>Used</span><span>Paid for, never used</span></div>
+  </div>
+
+  <div id="launch" class="layer center">
+    <img class="pilot" src="assets/pilotopsai-logo-white.png" alt="">
+    <div class="kicker">is launching soon</div>
+    <div class="burst"></div>
+    <img class="emblem" src="assets/retentia-emblem.svg" alt="">
+    <div class="word">Retentia</div>
+    <div class="sub">A lean early warning system for CXO&#39;s &amp; Heads of Customer Success</div>
+  </div>
+
+  <div id="promise" class="layer">
+    <div class="brand"><img src="assets/retentia-emblem.svg" alt=""><span>Retentia</span></div>
+    <div class="lead">Every leader and CSM gets three answers:</div>
+    <div class="qs">
+      <div class="qcard"><b>1</b><span>Which accounts are at risk?</span></div>
+      <div class="qcard"><b>2</b><span>Why?</span></div>
+      <div class="qcard"><b>3</b><span>What to do next?</span></div>
+    </div>
+  </div>
+
+  <div id="phones" class="layer">
+    <div id="heads"></div>
+    <div id="phoneA" class="phone"><div class="screen"><div class="status"><span>9:41</span><span class="bars">●●● <i></i></span></div><div class="island"></div><div class="view"></div><div class="home"></div></div></div>
+    <div id="phoneB" class="phone"><div class="screen"><div class="status"><span>9:41</span><span class="bars">●●● <i></i></span></div><div class="island"></div><div class="view"></div><div class="home"></div></div></div>
+    <div id="labels"></div>
+    <div id="chips"></div>
+  </div>
+
+  <div id="outro" class="layer">
+    <div class="top">
+      <img class="emblem" src="assets/retentia-emblem.svg" alt="">
+      <div class="title">Retentia <span class="dot">·</span> <span class="by">by</span> PilotOps<span class="ai">AI</span></div>
+    </div>
+    <div class="tagline">Early Warning System</div>
+    <div class="col">
+      <div class="watch"><div class="k">Watch full demo walkthroughs:</div><div class="url">pilotopsai.co/<br>products/retentia</div></div>
+      <div class="qr"><img src="assets/qr-pilotopsai-retentia.png" alt=""><span>Scan to watch</span></div>
+      <div class="mail">Reach out to<br><b>sales@pilotopsai.co</b><br>for further inquiry</div>
+    </div>
+  </div>
+
+  <div id="cap"></div>
+
+<script>
+// ---------------------------------------------------------------- helpers
+const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
+const ease = (x) => { x = clamp(x); return x < .5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2; };
+const out = (x) => 1 - Math.pow(1 - clamp(x), 3);
+const back = (x) => { x = clamp(x); const c1 = 1.5, c3 = c1 + 1; return 1 + c3 * Math.pow(x - 1, 3) + c1 * Math.pow(x - 1, 2); };
+const ramp = (t, a, d = .45) => ease((t - a) / d);                 // 0 -> 1 starting at a
+const win = (t, a, b, d = .45) => Math.min(ramp(t, a, d), 1 - ramp(t, b - d, d)); // in at a, out by b
+const $ = (s, r = document) => r.querySelector(s);
+const set = (el, o, tf = "") => { el.style.opacity = o; el.style.transform = tf; el.style.visibility = o <= 0.001 ? "hidden" : "visible"; };
+
+const PH = { w: 468, h: 1010, screenW: 440, viewH: 952, k: 440 / 390 }; // phone geometry; k = css px of capture -> stage px
+
+// ---------------------------------------------------------------- build DOM from the timeline
+function setup(TL) {
+  window.TL = TL;
+  const heads = $("#heads"), chips = $("#chips"), labels = $("#labels");
+  for (const s of TL.scenes.filter((s) => s.head)) {
+    const d = document.createElement("div"); d.className = "head"; d.id = "head-" + s.id;
+    d.innerHTML = `<div class="eyebrow"><span>${s.head.eyebrow}</span><em>Demo data · Acme Cloud Corp</em></div><h1>${s.head.title}</h1>`;
+    heads.appendChild(d);
+    for (const [i, c] of (s.chips || []).entries()) {
+      const e = document.createElement("div"); e.className = "chip" + (c.value ? "" : " t"); e.id = `chip-${s.id}-${i}`;
+      e.style.left = c.x + "px"; e.style.top = c.y + "px"; if (c.w) e.style.width = c.w + "px";
+      e.innerHTML = c.value ? `<div class="v ${c.tone || ""}">${c.value}</div><div class="l">${c.label}</div>` : `<div class="v">${c.label}</div>`;
+      chips.appendChild(e);
+    }
+    for (const [i, l] of (s.labels || []).entries()) {
+      const e = document.createElement("div"); e.className = "plabel"; e.id = `label-${s.id}-${i}`;
+      e.style.left = l.x + "px"; e.style.width = l.w + "px"; e.style.top = l.y + "px";
+      e.innerHTML = `${l.title}<small>${l.sub}</small>`;
+      labels.appendChild(e);
+    }
+  }
+  // one <img> per capture inside each phone
+  for (const id of ["phoneA", "phoneB"]) {
+    const view = $(`#${id} .view`);
+    for (const [name, c] of Object.entries(TL.captures)) {
+      const img = document.createElement("img"); img.src = `captures/${name}.png`; img.dataset.name = name;
+      img.style.height = c.height * PH.k + "px"; view.appendChild(img);
+    }
+    const tap = document.createElement("div"); tap.className = "tap"; view.appendChild(tap);
+    const hl = document.createElement("div"); hl.className = "hl"; view.appendChild(hl);
+    const fx = document.createElement("div"); fx.className = "fixedtop"; view.appendChild(fx);
+    const fixed = TL.scenes.flatMap((s) => Object.values(s.pages || {}).flat()).find((p) => p.fixed)?.fixed;
+    if (fixed) { fx.dataset.name = fixed.name; fx.innerHTML = `<img src="captures/${fixed.name}.png" style="width:440px;height:${TL.captures[fixed.name].height * PH.k}px;display:block">`; }
+  }
+  return Promise.all([...document.images].map((i) => i.complete ? i.decode().catch(() => {}) : new Promise((r) => { i.onload = i.onerror = () => i.decode().then(r, r); })))
+    .then(() => document.fonts.ready).then(() => true);
+}
+
+// ---------------------------------------------------------------- phone content: pages, scroll, taps, highlights
+function scrollAt(keys, t) {           // keys: [{t, y}] -> eased y
+  if (!keys || !keys.length) return 0;
+  let y = keys[0].y;
+  for (const k of keys) if (t >= k.t) { const p = ease((t - k.t) / (k.d || 1.0)); y = y + (k.y - y) * p; }
+  return y;
+}
+function drawPhone(id, s, t, place) {
+  const el = $("#" + id);
+  const vis = place.o;
+  set(el, vis, `translate(${place.x}px, ${place.y}px) scale(${place.s})`);
+  el.style.left = "0px"; el.style.top = "0px"; el.style.transformOrigin = "0 0";
+  if (vis <= 0.001) return;
+  const pages = s.pages[id];                 // [{t, name, scroll:[{t,y,d}]}]
+  let cur = 0; for (let i = 0; i < pages.length; i++) if (t >= pages[i].t) cur = i;
+  const imgs = el.querySelectorAll(".view > img");
+  const pageAt = (p) => { const c = TL.captures[p.name]; const max = Math.max(0, c.height - 844); return clamp(scrollAt(p.scroll, t), 0, max); };
+  const slide = cur > 0 ? out((t - pages[cur].t) / .55) : 1;
+  imgs.forEach((img) => { img.style.visibility = "hidden"; });
+  const show = (p, x, o) => {
+    const img = [...imgs].find((i) => i.dataset.name === p.name);
+    img.style.visibility = "visible"; img.style.opacity = o; img.style.zIndex = p === pages[cur] ? 2 : 1;
+    img.style.transform = `translate(${x}px, ${-pageAt(p) * PH.k}px)`;
+  };
+  if (cur > 0 && slide < 1) { show(pages[cur - 1], -120 * slide, 1); show(pages[cur], PH.screenW * (1 - slide), 1); }
+  else show(pages[cur], 0, 1);
+  const p = pages[cur], y0 = pageAt(p);
+  // a page's fixed header (the live site's top bar), pinned while the page scrolls under it
+  const fx = el.querySelector(".fixedtop"); fx.style.visibility = "hidden";
+  if (p.fixed) {
+    const c = TL.captures[p.fixed.name];
+    if (fx.dataset.name !== p.fixed.name) { fx.dataset.name = p.fixed.name; fx.innerHTML = `<img src="captures/${p.fixed.name}.png" style="width:440px;height:${c.height * PH.k}px;display:block">`; }
+    fx.style.visibility = "visible"; fx.style.height = p.fixed.h * PH.k + "px";
+    fx.style.transform = `translateX(${cur > 0 && slide < 1 ? PH.screenW * (1 - slide) : 0}px)`;
+  }
+  // tap ripple
+  const tap = el.querySelector(".tap"); tap.style.visibility = "hidden";
+  for (const tp of s.taps?.[id] || []) {
+    const u = (t - tp.t) / .7;
+    if (u >= 0 && u <= 1) {
+      const r = 26 + 46 * out(u); const pg = pages.find((q) => q.name === tp.page) || p;
+      const cx = tp.x * PH.k, cy = (tp.y - pageAt(pg)) * PH.k;
+      tap.style.visibility = "visible"; tap.style.opacity = 1 - u * .9;
+      tap.style.left = cx - r + "px"; tap.style.top = cy - r + "px"; tap.style.width = tap.style.height = 2 * r + "px";
+    }
+  }
+  // highlight box around a region of the current page
+  const hl = el.querySelector(".hl"); hl.style.visibility = "hidden";
+  for (const h of s.highlights?.[id] || []) {
+    if (h.page !== p.name) continue;
+    const o = win(t, h.t, h.until, .35);
+    if (o > 0) {
+      hl.style.visibility = "visible"; hl.style.opacity = o;
+      hl.style.left = (h.x - 6) * PH.k + "px"; hl.style.top = (h.y - 6 - y0) * PH.k + "px";
+      hl.style.width = (h.w + 12) * PH.k + "px"; hl.style.height = (h.h + 12) * PH.k + "px";
+    }
+  }
+}
+
+// ---------------------------------------------------------------- captions
+function drawCaptions(t) {
+  const cap = $("#cap");
+  const page = TL.captions.find((c) => t >= c.start && t < c.end);
+  if (!page) { cap.style.visibility = "hidden"; return; }
+  const o = Math.min(clamp((t - page.start) / .12), clamp((page.end - t) / .12));
+  cap.style.visibility = "visible"; cap.style.opacity = o;
+  cap.className = page.navy ? "navy" : "";
+  const key = page.start + "|" + page.lines.map((l) => l.map((w) => w.w).join(" ")).join("/");
+  if (cap.dataset.key !== key) {
+    cap.dataset.key = key;
+    cap.innerHTML = page.lines.map((l) => `<div class="line">${l.map((w) => `<span data-t="${w.t}">${w.w}</span>`).join(" ")}</div>`).join("");
+  }
+  // the word being spoken is tinted
+  const spans = cap.querySelectorAll("span"); let active = null;
+  spans.forEach((sp) => { if (t >= +sp.dataset.t) active = sp; });
+  spans.forEach((sp) => { sp.innerHTML = sp === active ? `<s>${sp.textContent}</s>` : sp.textContent; });
+}
+
+// ---------------------------------------------------------------- frame
+function render(t) {
+  const S = Object.fromEntries(TL.scenes.map((s) => [s.id, s]));
+  const X = .5; // cross-dissolve length
+  const vis = (s) => s ? win(t, s.start, s.end + X, X) : 0;
+  const hook = S.hook, launch = S.launch, promise = S.promise, outro = S.outro;
+
+  // backgrounds: navy for the PilotOpsAI part, then Retentia slate from the moment "Retentia" is spoken
+  const toSlate = ramp(t, launch.marks.retentia - .2, .9);
+  set($("#bg-navy"), 1 - toSlate); set($("#bg-slate"), 1);
+
+  // hook (fully drawn on frame 1)
+  { const o = t < hook.end ? 1 : 1 - ramp(t, hook.end, X); const el = $("#hook");
+    set(el, o, `scale(${1 + .04 * ramp(t, hook.end, X)})`);
+    $("#hook .meter i").style.width = 80 * out((t - .15) / 1.6) + "%";
+    $("#hook .big").style.transform = `scale(${1 + .03 * Math.sin(Math.min(t, 3) * 2.2)})`; }
+
+  // launch
+  { const o = vis(launch); const el = $("#launch"); set(el, o);
+    const m = launch.marks;
+    set($("#launch .pilot"), ramp(t, launch.start, .5) * (1 - .55 * ramp(t, m.retentia - .1, .6)), `translateX(-50%) translateY(${-40 * ramp(t, m.retentia - .1, .6)}px)`);
+    set($("#launch .kicker"), ramp(t, launch.start + .35, .5) * (1 - .3 * ramp(t, m.retentia, .6)), `translateY(${-40 * ramp(t, m.retentia - .1, .6)}px)`);
+    const e = (t - m.retentia + .15) / .7; set($("#launch .emblem"), clamp(e * 2), `scale(${.4 + .6 * back(e)})`);
+    const b = (t - m.retentia + .05) / 1.1; const br = 10 + 900 * out(b);
+    const burst = $("#launch .burst"); set(burst, b > 0 && b < 1 ? (1 - b) * .9 : 0);
+    burst.style.width = burst.style.height = br + "px"; burst.style.left = 540 - br / 2 + "px"; burst.style.top = 850 - br / 2 + "px";
+    set($("#launch .word"), ramp(t, m.retentia + .1, .5), `translateY(${30 * (1 - ramp(t, m.retentia + .1, .5))}px)`);
+    set($("#launch .sub"), ramp(t, m.lean, .5), `translateY(${24 * (1 - ramp(t, m.lean, .5))}px)`); }
+
+  // promise
+  { const o = vis(promise); set($("#promise"), o);
+    const m = promise.marks;
+    set($("#promise .brand"), ramp(t, promise.start, .5), `translateY(${-20 * (1 - ramp(t, promise.start, .5))}px)`);
+    set($("#promise .lead"), ramp(t, promise.start + .25, .5));
+    [m.q1, m.q2, m.q3].forEach((a, i) => { const p = (t - a + .1) / .55; set(document.querySelectorAll(".qcard")[i], clamp(p * 1.6), `translateX(${80 * (1 - out(p))}px)`); }); }
+
+  // phone scenes
+  const phoneScenes = TL.scenes.filter((s) => s.pages);
+  const active = phoneScenes.filter((s) => t >= s.start - X && t < s.end + X);
+  const layerO = Math.max(0, ...phoneScenes.map((s) => vis(s)));
+  const phonesOn = phoneScenes.length && t >= phoneScenes[0].start - X && t < phoneScenes[phoneScenes.length - 1].end + X;
+  set($("#phones"), phonesOn ? Math.min(ramp(t, phoneScenes[0].start, X), 1 - ramp(t, phoneScenes[phoneScenes.length - 1].end, X)) : 0);
+  for (const s of TL.scenes.filter((s) => s.head)) {
+    const o = win(t, s.start, s.end + .35, .35);
+    set($("#head-" + s.id), o, `translateY(${18 * (1 - ramp(t, s.start, .45))}px)`);
+    (s.chips || []).forEach((c, i) => {
+      const p = (t - c.t) / .5; const oo = Math.min(clamp(p * 2), 1 - ramp(t, s.end - .1, .35));
+      set($(`#chip-${s.id}-${i}`), oo, `translateY(${30 * (1 - out(p))}px) scale(${.92 + .08 * back(p)})`);
+    });
+    (s.labels || []).forEach((l, i) => set($(`#label-${s.id}-${i}`), Math.min(ramp(t, l.t, .4), 1 - ramp(t, s.end - .1, .35))));
+  }
+  // which scene owns each phone right now (the later scene wins during a hand-over)
+  for (const id of ["phoneA", "phoneB"]) {
+    const owners = phoneScenes.filter((s) => s.pages[id] && t >= s.start - X && t < s.end + X);
+    const s = owners[owners.length - 1];
+    if (!s) { set($("#" + id), 0); continue; }
+    drawPhone(id, s, t, placeOf(s, id, t));
+  }
+
+  // outro
+  { const o = ramp(t, outro.start, .6); set($("#outro"), o);
+    const m = outro.marks;
+    const e = (t - outro.start) / .8; set($("#outro .top"), clamp(e * 2), `scale(${.8 + .2 * back(e)})`);
+    set($("#outro .tagline"), ramp(t, m.tag, .45), `translateY(${20 * (1 - ramp(t, m.tag, .45))}px)`);
+    set($("#outro .watch"), ramp(t, m.watch, .45), `translateX(${40 * (1 - ramp(t, m.watch, .45))}px)`);
+    const q = (t - m.url) / .6; set($("#outro .qr"), clamp(q * 2), `scale(${.85 + .15 * back(q)})`);
+    set($("#outro .mail"), ramp(t, m.reach, .45), `translateX(${40 * (1 - ramp(t, m.reach, .45))}px)`); }
+
+  drawCaptions(t);
+}
+
+// phone placement per scene (single centred phone, or two side by side), with a gentle entrance
+function placeOf(s, id, t) {
+  const p = s.place?.[id] || { x: 306, y: 404, s: 1 };
+  const intro = TL.scenes.find((q) => q.pages)?.id === s.id; // first phone scene: rise in
+  let x = p.x, y = p.y, sc = p.s, o = 1;
+  if (intro) { const u = out((t - s.start + .3) / .8); y = p.y + 160 * (1 - u); o = clamp(u * 1.5); }
+  if (p.from) { const u = ease((t - s.start + .2) / .8); x = p.from.x + (p.x - p.from.x) * u; y = p.from.y + (p.y - p.from.y) * u; sc = p.from.s + (p.s - p.from.s) * u; }
+  if (p.t != null) { const u = out((t - p.t) / .6); o = clamp(u * 1.6); y = p.y + 80 * (1 - u); }
+  if (p.out != null) o *= 1 - ramp(t, p.out, .5);
+  return { x, y, s: sc, o };
+}
+window.setup = setup; window.render = render;
+</script>
+</body>
+</html>

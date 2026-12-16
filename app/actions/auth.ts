@@ -1,0 +1,57 @@
+"use server";
+import { redirect } from "next/navigation";
+import { db } from "@/lib/db";
+import { createSession, destroySession, getCtx, hashPassword, requireCtx, setImpersonation, verifyPassword } from "@/lib/auth";
+import { audit } from "@/lib/audit";
+import { passwordPolicyError } from "@/lib/password-policy";
+import type { ActionResult, Tenant, User } from "@/lib/types";
+
+export type LoginResult = { error?: string; redirectTo?: string } | null;
+
+const INVALID_LOGIN = "Invalid email or password. Please try again.";
+
+/**
+ * Returns the destination instead of calling redirect(): the login form performs a hard
+ * navigation to it, so the very next request carries the fresh session cookie and the button
+ * can never be left on "Signing in…" by a stalled client-side transition.
+ */
+export async function loginAction(_: LoginResult, fd: FormData): Promise<LoginResult> {
+  const email = String(fd.get("email") || "").trim().toLowerCase();
+  const password = String(fd.get("password") || "");
+  if (!email || !password) return { error: INVALID_LOGIN };
+  const user = db().prepare("SELECT * FROM users WHERE lower(email) = ?").get(email) as User | undefined;
+  if (!user || !verifyPassword(user, password)) return { error: INVALID_LOGIN };
+  if (user.status !== "active") return { error: "This user is disabled. Contact your company admin." };
+  if (user.tenant_id) {
+    const t = db().prepare("SELECT status FROM tenants WHERE id = ?").get(user.tenant_id) as Pick<Tenant, "status"> | undefined;
+    if (!t || t.status !== "active") return { error: "Your company workspace is suspended. Contact the platform owner." };
+  }
+  await createSession(user.id);
+  return { redirectTo: user.is_super_admin ? "/platform" : "/w" };
+}
+
+export async function logoutAction() {
+  await destroySession();
+  redirect("/login");
+}
+
+export async function exitImpersonationAction() {
+  const ctx = await getCtx();
+  if (ctx?.isSuper && ctx.impersonating) {
+    audit(ctx, "platform", "tenant.inspect.exit", `Exited workspace of ${ctx.tenant!.name}`, { tenantId: ctx.tenant!.id });
+    setImpersonation(ctx.token, null);
+  }
+  redirect("/platform");
+}
+
+export async function changeOwnPasswordAction(_: ActionResult, fd: FormData): Promise<ActionResult> {
+  const ctx = await requireCtx();
+  const current = String(fd.get("current") || "");
+  const next = String(fd.get("next") || "");
+  if (!verifyPassword(ctx.user, current)) return { error: "Current password is incorrect." };
+  const policy = passwordPolicyError(next);
+  if (policy) return { error: policy };
+  db().prepare("UPDATE users SET password_hash = ? WHERE id = ?").run(hashPassword(next), ctx.user.id);
+  audit(ctx, ctx.isSuper ? "platform" : "company", "user.password.change", "Changed own password", ctx.isSuper ? { tenantId: null } : {});
+  return { ok: "Password updated." };
+}

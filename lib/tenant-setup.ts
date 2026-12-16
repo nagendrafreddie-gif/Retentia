@@ -1,0 +1,55 @@
+import "server-only";
+import { db } from "./db";
+import type { ConditionNode } from "./types";
+
+/**
+ * Starter configuration applied to every NEW company. Everything here is ordinary,
+ * editable/deletable tenant data — nothing is hardcoded into the scoring engine.
+ */
+const STARTER_METRICS = [
+  { name: "Adoption", kind: "quantitative", format: "percent", direction: "higher", editable_by: "admin", options: [], description: "Share of licensed users active in the last 30 days." },
+  { name: "Days to Renewal", kind: "quantitative", format: "number", direction: "higher", editable_by: "admin", options: [], description: "Calendar days until contract renewal." },
+  { name: "NPS", kind: "quantitative", format: "number", direction: "higher", editable_by: "admin", options: [], description: "Latest account-level Net Promoter Score (-100 to 100)." },
+  { name: "Open Escalations", kind: "quantitative", format: "number", direction: "lower", editable_by: "admin", options: [], description: "Count of open P1/P2 escalations or exec complaints." },
+  { name: "Customer Sentiment", kind: "qualitative", format: "picklist", direction: "higher", editable_by: "csm", options: ["Advocate", "Positive", "Neutral", "At-Risk", "Detractor"], description: "CSM judgement after the latest touchpoint." },
+  { name: "Executive Sponsor Engaged", kind: "qualitative", format: "boolean", direction: "higher", editable_by: "csm", options: [], description: "Has the economic buyer / exec sponsor engaged this quarter?" },
+] as const;
+
+type StarterRule = { name: string; points: number; flag: "none" | "yellow" | "red"; cond: (id: (n: string) => number) => ConditionNode };
+
+const STARTER_RULES: StarterRule[] = [
+  {
+    name: "Renewal at risk: renewal inside 90 days with weak adoption or negative sentiment",
+    points: -30, flag: "red",
+    cond: (id) => ({ type: "group", op: "AND", children: [
+      { type: "cond", metricId: id("Days to Renewal"), cmp: "<=", value: "90" },
+      { type: "group", op: "OR", children: [
+        { type: "cond", metricId: id("Adoption"), cmp: "<", value: "50" },
+        { type: "cond", metricId: id("Customer Sentiment"), cmp: "==", value: "At-Risk" },
+        { type: "cond", metricId: id("Customer Sentiment"), cmp: "==", value: "Detractor" },
+      ] },
+    ] }),
+  },
+  { name: "Low adoption", points: -20, flag: "yellow", cond: (id) => ({ type: "group", op: "AND", children: [{ type: "cond", metricId: id("Adoption"), cmp: "<", value: "40" }] }) },
+  { name: "Negative sentiment", points: -15, flag: "none", cond: (id) => ({ type: "group", op: "OR", children: [
+    { type: "cond", metricId: id("Customer Sentiment"), cmp: "==", value: "At-Risk" },
+    { type: "cond", metricId: id("Customer Sentiment"), cmp: "==", value: "Detractor" },
+  ] }) },
+  { name: "NPS detractor territory", points: -10, flag: "none", cond: (id) => ({ type: "group", op: "AND", children: [{ type: "cond", metricId: id("NPS"), cmp: "<", value: "0" }] }) },
+  { name: "Multiple open escalations", points: -15, flag: "yellow", cond: (id) => ({ type: "group", op: "AND", children: [{ type: "cond", metricId: id("Open Escalations"), cmp: ">=", value: "2" }] }) },
+  { name: "No executive sponsor engagement", points: -10, flag: "none", cond: (id) => ({ type: "group", op: "AND", children: [{ type: "cond", metricId: id("Executive Sponsor Engaged"), cmp: "==", value: "No" }] }) },
+];
+
+export function applyStarterConfig(tenantId: number) {
+  const ids = new Map<string, number>();
+  const ins = db().prepare(
+    "INSERT INTO metrics (tenant_id, name, kind, format, options_json, direction, editable_by, description, sort_order) VALUES (?,?,?,?,?,?,?,?,?)"
+  );
+  STARTER_METRICS.forEach((m, i) => {
+    const r = ins.run(tenantId, m.name, m.kind, m.format, JSON.stringify(m.options), m.direction, m.editable_by, m.description, i);
+    ids.set(m.name, Number(r.lastInsertRowid));
+  });
+  const id = (n: string) => ids.get(n)!;
+  const insR = db().prepare("INSERT INTO rules (tenant_id, name, condition_json, points, flag, sort_order) VALUES (?,?,?,?,?,?)");
+  STARTER_RULES.forEach((r, i) => insR.run(tenantId, r.name, JSON.stringify(r.cond(id)), r.points, r.flag, i));
+}

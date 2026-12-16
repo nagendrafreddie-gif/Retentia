@@ -1,0 +1,45 @@
+# dependencies and build output
+node_modules/
+.next/
+next-env.d.ts
+*.tsbuildinfo
+AGENTS.md
+
+# database, backups and uploaded client files: never commit
+data/*
+!data/.gitkeep
+*.db
+*.db-*
+*.sqlite
+*.sqlite3
+backups/
+.backup-*/
+uploads/
+
+# secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+secrets/
+credentials*.json
+
+# client/import spreadsheets dropped in the project root
+/*.xlsx
+/*.xls
+/*.csv
+
+# generated media and demo build folders (large; rebuilt by scripts)
+.demo-build*/
+.reel-build/
+*.mp4
+*.mp3
+*.wav
+*.log
+docs/**/node_modules/
+docs/videos/**/*.jpg
+docs/videos/**/*.txt
+docs/videos/**/*.json

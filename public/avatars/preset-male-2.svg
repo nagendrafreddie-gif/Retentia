@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" role="img" aria-label="Preset avatar male-2">
+  <circle cx="60" cy="60" r="60" fill="#DCFCE7"/>
+  <clipPath id="c"><circle cx="60" cy="60" r="60"/></clipPath>
+  <g clip-path="url(#c)">
+    
+    <path d="M20 120c2-20 16-32 40-34 24 2 38 14 40 34z" fill="#334155"/>
+    <rect x="53" y="72" width="14" height="16" rx="5" fill="#C68A5E"/>
+    <path d="M51 86l9 10 9-10z" fill="#E2E8F0"/><path d="M58 92h4l2 20h-8z" fill="#0F766E"/>
+    <ellipse cx="60" cy="56" rx="19" ry="22" fill="#C68A5E"/>
+    <ellipse cx="41.5" cy="58" rx="3" ry="5" fill="#C68A5E"/><ellipse cx="78.5" cy="58" rx="3" ry="5" fill="#C68A5E"/>
+    <path d="M41 48c1-13 9-19 19-19s18 6 19 19c-5-4-11-6-19-6s-14 2-19 6z" fill="#141414"/>
+    <path d="M43 62c2 12 9 18 17 18s15-6 17-18c-3 5-9 8-17 8s-14-3-17-8z" fill="#141414" opacity=".85"/>
+    <circle cx="53" cy="58" r="1.8" fill="#1F2937"/><circle cx="67" cy="58" r="1.8" fill="#1F2937"/>
+    <path d="M54 67c3 2.5 9 2.5 12 0" stroke="#7C2D12" stroke-width="1.6" fill="none" stroke-linecap="round" opacity=".7"/>
+  </g>
+</svg>

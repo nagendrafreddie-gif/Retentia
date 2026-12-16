@@ -1,0 +1,50 @@
+/** Stored enum. "yellow" is shown as "Amber" in the UI (see lib/status.ts); the value stays for compatibility. */
+export type Status = "green" | "yellow" | "red";
+export type MetricFormat = "percent" | "number" | "currency" | "picklist" | "boolean";
+export type Comparator = "<" | "<=" | ">" | ">=" | "==" | "!=" | "between";
+
+export interface Tenant {
+  id: number; name: string; slug: string; status: "active" | "suspended";
+  plan_tier: string; seat_limit: number; report_schedule: "daily" | "weekly" | "monthly";
+  base_score: number; green_min: number; yellow_min: number;
+  renewal_window_days: number; stale_days: number; created_at: string;
+}
+
+export interface User {
+  id: number; tenant_id: number | null; email: string; name: string; password_hash: string;
+  is_super_admin: number; is_company_admin: number; role_id: number | null; bu_id: number | null;
+  reports_to: number | null; status: "active" | "disabled"; created_at: string;
+  designation: string | null; joining_date: string | null; date_of_birth: string | null;
+  gender: string | null; country: string | null; avatar_url: string | null;
+}
+
+export interface Metric {
+  id: number; tenant_id: number; name: string; kind: "quantitative" | "qualitative";
+  format: MetricFormat; options_json: string; direction: "higher" | "lower";
+  editable_by: "admin" | "csm"; description: string; sort_order: number;
+}
+
+export interface Account {
+  id: number; tenant_id: number; name: string; owner_id: number | null; bu_id: number | null;
+  renewal_date: string | null; score: number | null; status: Status | null;
+  explain_json: string | null; scored_at: string | null; created_at: string; updated_at: string;
+  /** customer hierarchy: NULL = top-level (standalone or Parent); else Child of that account (same tenant) */
+  parent_account_id: number | null; child_dimension_type: string | null; child_segment_label: string | null;
+}
+
+export type ConditionNode =
+  | { type: "group"; op: "AND" | "OR"; children: ConditionNode[] }
+  | { type: "cond"; metricId: number; cmp: Comparator; value: string; value2?: string };
+
+export interface Rule {
+  id: number; tenant_id: number; name: string; condition_json: string; points: number;
+  flag: "none" | "yellow" | "red"; active: number; sort_order: number;
+}
+
+export interface FiredRule { ruleId: number; name: string; points: number; flag: "none" | "yellow" | "red"; reason: string }
+export interface Explain {
+  base: number; fired: FiredRule[]; rawScore: number; score: number;
+  thresholdStatus: Status; flagStatus: Status | null; status: Status; computedAt: string;
+}
+
+export type ActionResult = { ok?: string; error?: string } | null;

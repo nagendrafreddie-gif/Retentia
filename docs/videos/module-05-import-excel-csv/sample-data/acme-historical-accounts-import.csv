@@ -1,0 +1,16 @@
+Account Name,Account Owner,Business Unit,Renewal Date,Parent Account Name,Child Segment Label,Adoption,Days to Renewal,NPS,Open Escalations,Customer Sentiment,Executive Sponsor Engaged,ARR,Revenue 12 Months Ago,Adoption 6 Months Ago,Renewals Completed,Years as Customer,CSM Notes
+Northwind Retail Group,marcus.webb@acmecloud.demo,Enterprise,2027-06-30,,,74,198,32,0,Positive,Yes,1250000,1100000,68,3,4,Group contract covers all regions
+Northwind Retail Germany,,Enterprise,2027-02-28,Northwind Retail Group,Germany,46,76,5,1,Neutral,Yes,420000,460000,63,2,3,Usage down since the summer reorg
+Northwind Retail UK,,Enterprise,2027-06-30,Northwind Retail Group,United Kingdom,66,198,18,1,Positive,No,380000,340000,58,2,3,New sponsor needed after exec change
+Harborview Hotels,marcus.webb@acmecloud.demo,Enterprise,2027-01-20,,,38,37,-8,1,At-Risk,Yes,620000,720000,61,4,5,Budget review in January
+Summit Freight,reb.dol@acmecloud.demo,Small-Medium,2027-03-15,,,52,91,12,2,Neutral,Yes,145000,120000,49,1,2,Two open support escalations
+Cobalt Health Partners,aisha.patel@acmecloud.demo,Mid-Market,2027-09-30,,,36,290,15,0,Neutral,Yes,260000,275000,52,2,3,Onboarding second clinic group
+Orchard Foods,reb.dol@acmecloud.demo,Small-Medium,2027-04-30,,,81,137,44,0,Advocate,Yes,95000,70000,72,1,2,Happy to be a reference
+Vantage Insurance,marcus.webb@acmecloud.demo,Enterprise,2027-03-05,,,63,81,27,0,Positive,Yes,540000,495000,57,3,4,Renewal kickoff scheduled
+Bluefin Logistics,marcus.webb@acmecloud.demo,Enterprise,2027-01-26,,,31,43,-12,3,At-Risk,No,480000,520000,47,3,4,
+Granite Peak Bank,marcus.webb@acmecloud.demo,Enterprise,2027-08-09,,,78,238,46,0,Advocate,Yes,890000,800000,74,4,5,
+Lumen Edu Group,aisha.patel@acmecloud.demo,Mid-Market,2027-02-20,,,44,68,8,1,Neutral,Yes,210000,230000,58,2,3,
+Redwood Clinics,aisha.patel@acmecloud.demo,Mid-Market,2027-01-11,,,36,28,-25,2,Detractor,No,330000,360000,52,3,4,
+Tidewater Energy,marcus.webb@acmecloud.demo,Enterprise,2027-05-11,,,62,148,21,1,Positive,Yes,720000,650000,60,3,4,
+Polaris Media,aisha.patel@acmecloud.demo,Mid-Market,2027-10-28,,,85,318,58,0,Advocate,Yes,175000,150000,80,2,3,
+Media Scale,reb.dol@acmecloud.demo,Small-Medium,2028-12-14,,,0,731,100,0,Advocate,Yes,60000,,,0,0,First year: no history yet

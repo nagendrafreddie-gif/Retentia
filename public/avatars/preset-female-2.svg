@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" role="img" aria-label="Preset avatar female-2">
+  <circle cx="60" cy="60" r="60" fill="#E0F2FE"/>
+  <clipPath id="c"><circle cx="60" cy="60" r="60"/></clipPath>
+  <g clip-path="url(#c)">
+    <path d="M34 58c0-20 11-34 26-34s26 14 26 34v34H34z" fill="#1F1A17"/>
+    <path d="M20 120c2-20 16-32 40-34 24 2 38 14 40 34z" fill="#4F46E5"/>
+    <rect x="53" y="72" width="14" height="16" rx="5" fill="#C98E66"/>
+    <path d="M50 86l10 12 10-12z" fill="#F8FAFC"/>
+    <ellipse cx="60" cy="56" rx="19" ry="22" fill="#C98E66"/>
+    <ellipse cx="41.5" cy="58" rx="3" ry="5" fill="#C98E66"/><ellipse cx="78.5" cy="58" rx="3" ry="5" fill="#C98E66"/>
+    <path d="M39 55c0-16 9-25 21-25s21 9 21 25c-5-9-13-13-21-13s-16 4-21 13z" fill="#1F1A17"/>
+    
+    <circle cx="53" cy="58" r="1.8" fill="#1F2937"/><circle cx="67" cy="58" r="1.8" fill="#1F2937"/>
+    <path d="M54 67c3 2.5 9 2.5 12 0" stroke="#7C2D12" stroke-width="1.6" fill="none" stroke-linecap="round" opacity=".7"/>
+  </g>
+</svg>
