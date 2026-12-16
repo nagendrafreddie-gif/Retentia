@@ -159,8 +159,12 @@ export async function phase4(base, dbPath, S) {
     t.finding("Values", `${label} is refused`, !!r.result?.error, JSON.stringify(r.result));
   }
   // ---- after a rule change every account is rescored
+  // (out-of-range values such as 1e308 are now refused, so set a known value first)
+  await A.action("updateMetricInlineAction", [acc, P, null, fd({ value: "60" })]);
   await setRules([{ points: -40, cond: g("AND", c(P, "<", 50)) }]);
-  t.check("Scoring", "changing a rule rescores accounts immediately (no manual recalc)", q(dbPath, "SELECT score FROM accounts WHERE id = ?", acc)[0].score === 100, "value 1e308 -> rule doesn't fire -> 100");
+  t.check("Scoring", "changing a rule rescores accounts immediately (no manual recalc)", q(dbPath, "SELECT score FROM accounts WHERE id = ?", acc)[0].score === 100, "value 60% -> rule (< 50) doesn't fire -> 100");
+  await setRules([{ points: -40, cond: g("AND", c(P, "<", 70)) }]);
+  t.check("Scoring", "...and the stricter rule (< 70) fires on the next change without a manual recalc", q(dbPath, "SELECT score FROM accounts WHERE id = ?", acc)[0].score === 60, "60% < 70 -> 100 - 40 = 60");
 
   // ---- IMPORT ACCURACY
   const imp = async (rows, blankClears = false, dateOrder) => (await A.action("importAccountsAction", [{ fileName: "accuracy.csv", blankClears, rows, dateOrder }])).result;
