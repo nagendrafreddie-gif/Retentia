@@ -2,6 +2,7 @@
 // Every section runs against the same scratch database and server as phases 1-4.
 import fs from "node:fs";
 import path from "node:path";
+import { createRequire } from "node:module";
 import { APP, bcrypt, Client, Database, fd, freshDbPath, PW, q, SA_EMAIL, startServer, Suite } from "./lib.mjs";
 
 export async function phase6(base, dbPath, S) {
@@ -11,7 +12,58 @@ export async function phase6(base, dbPath, S) {
   await c1Passwords(t, base, dbPath, V, rw);
   await c2SignIn(t, base, dbPath, S, rw);
   await mfaSuperAdmin(t, base, dbPath, S, rw);
+  await h6Headers(t, base, S);
   return t.save();
+}
+
+// ---------------------------------------------------------------- H6: browser security headers
+async function h6Headers(t, base, S) {
+  const A = "H6 headers";
+  const admin = await Client.login(base, S.victim.emails.admin);
+  const samples = {
+    "sign-in page": await new Client(base).get("/login"),
+    "dashboard": await admin.get("/w"),
+    "Excel export": await admin.get("/api/accounts/export"),
+    "redirect": await new Client(base).get("/w"),
+  };
+  const need = ["content-security-policy", "x-frame-options", "strict-transport-security", "referrer-policy", "x-content-type-options", "permissions-policy"];
+  for (const [name, r] of Object.entries(samples)) {
+    const missing = need.filter((h) => !r.headers.get(h));
+    t.check(A, `${name}: all six security headers present, no X-Powered-By`, missing.length === 0 && !r.headers.get("x-powered-by"), `HTTP ${r.status}; missing: ${missing.join(", ") || "none"}`);
+  }
+  const csp = samples["sign-in page"].headers.get("content-security-policy") ?? "";
+  t.check(A, "CSP forbids other sites framing the app (click-jacking)", /frame-ancestors 'none'/.test(csp) && samples["sign-in page"].headers.get("x-frame-options") === "DENY");
+  t.check(A, "CSP allows scripts, connections and form posts only to this site", /script-src 'self'/.test(csp) && /connect-src 'self'/.test(csp) && /form-action 'self'/.test(csp) && /object-src 'none'/.test(csp) && !/\*/.test(csp), csp);
+  t.check(A, "production CSP does not allow eval", !/unsafe-eval/.test(csp));
+
+  // the pages still work in a real browser with the policy switched on
+  try {
+    const { chromium } = createRequire(path.join(APP, "package.json"))("playwright");
+    const browser = await chromium.launch();
+    const ctx = await browser.newContext();
+    const tok = /retentia_session=([0-9a-f]+)/.exec(admin.cookie)[1];
+    await ctx.addCookies([{ name: "retentia_session", value: tok, url: base }, { name: "retentia_signed_in", value: "1", url: base }]);
+    const p = await ctx.newPage();
+    const violations = [];
+    p.on("console", (m) => { if (/Content Security Policy|Refused to/i.test(m.text())) violations.push(m.text().slice(0, 160)); });
+    p.on("pageerror", (e) => violations.push("page error: " + e.message.slice(0, 160)));
+    const visited = [];
+    for (const u of ["/w", "/w/accounts", "/w/admin/import", "/w/admin/scoring", "/w/admin/audit"]) {
+      await p.goto(base + u, { waitUntil: "networkidle" });
+      visited.push(`${u} ${await p.title()}`);
+    }
+    // interactive check: React is running (client-side navigation works)
+    await p.goto(base + "/w/accounts", { waitUntil: "networkidle" });
+    const hydrated = await p.evaluate(() => !!document.querySelector("a[href]") && typeof window !== "undefined" && !!(window).next);
+    t.check(A, "app pages load in a real browser with no blocked scripts or styles", violations.length === 0, violations[0] ?? `${visited.length} pages, no violations`);
+    t.check(A, "the app still runs its scripts (React hydrated)", hydrated);
+    const framed = await browser.newPage();
+    await framed.setContent(`<iframe id="f" src="${base}/login" width="600" height="400"></iframe>`);
+    await framed.waitForTimeout(1500);
+    const inside = await framed.frames().find((f) => f.url().includes("/login"))?.evaluate(() => document.body?.innerText?.length ?? 0).catch(() => 0) ?? 0;
+    t.check(A, "a hostile page cannot show the sign-in page inside an iframe", !inside, inside ? `${inside} characters visible` : "blocked");
+    await browser.close();
+  } catch (e) { t.check(A, "browser CSP tests ran", false, e.message.slice(0, 200)); }
 }
 
 // ---------------------------------------------------------------- Super Admin multi-factor sign-in
@@ -117,13 +169,16 @@ async function c2SignIn(t, base, dbPath, S, rw) {
   clear();
 
   // timing: unknown e-mails cost the same as real ones
-  let ex = 0, nx = 0;
-  for (let i = 0; i < 8; i++) {
-    clear(); let s = performance.now(); await login(V.emails.admin, "Wrong@123xyz", `198.51.100.${20 + i}`); ex += performance.now() - s;
-    clear(); s = performance.now(); await login(`nobody${i}@brightwave.demo`, "Wrong@123xyz", `198.51.100.${40 + i}`); nx += performance.now() - s;
+  // medians of 11 tries each; without the dummy check an unknown e-mail answers a whole bcrypt (~100 ms) faster
+  const exT = [], nxT = [];
+  for (let i = 0; i < 11; i++) {
+    clear(); let s = performance.now(); await login(V.emails.admin, "Wrong@123xyz", `198.51.100.${20 + i}`); exT.push(performance.now() - s);
+    clear(); s = performance.now(); await login(`nobody${i}@brightwave.demo`, "Wrong@123xyz", `198.51.100.${40 + i}`); nxT.push(performance.now() - s);
   }
   clear();
-  t.check(A, "response time does not reveal whether an e-mail has an account", Math.abs(ex - nx) / 8 < 25, `registered ${(ex / 8).toFixed(0)} ms vs unknown ${(nx / 8).toFixed(0)} ms`);
+  const med = (a) => a.sort((x, y) => x - y)[a.length >> 1];
+  const ex = med(exT), nx = med(nxT);
+  t.check(A, "response time does not reveal whether an e-mail has an account", Math.abs(ex - nx) < 40, `median: registered ${ex.toFixed(0)} ms vs unknown ${nx.toFixed(0)} ms`);
 
   // audit log: success, failure, IP, browser, time
   const rows = q(dbPath, "SELECT scope, tenant_id, actor_email, action, details, created_at FROM audit_log WHERE action LIKE 'auth.login.%' AND details LIKE '%RetentiaSecurityTest%' ORDER BY id");
