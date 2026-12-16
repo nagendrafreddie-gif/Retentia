@@ -38,6 +38,33 @@ export function deletionDue(t: { status: string; suspended_at: string | null; re
   return new Date(at + t.retention_days * 864e5).toISOString();
 }
 
+/**
+ * A verified backup of the whole database (and uploads) into data/archives/<label>-<time>/ before
+ * anything is deleted. Callers must not delete when this returns ok: false.
+ */
+export function backupBeforeDeletion(label: string): { ok: true; archive: string; folder: string } | PurgeError {
+  const archive = path.join(ARCHIVE_DIR, `${label}-${stamp()}`);
+  const dbPath = (db() as unknown as { name: string }).name;
+  const run = spawnSync(process.execPath, [path.join(process.cwd(), "scripts", "backup.mjs")], {
+    cwd: process.cwd(), encoding: "utf8", timeout: 10 * 60_000,
+    env: { ...process.env, RETENTIA_DB_PATH: dbPath, RETENTIA_BACKUP_DIR: archive, RETENTIA_BACKUP_KEEP: "1", RETENTIA_BACKUP_COPY_TO: process.env.RETENTIA_BACKUP_COPY_TO ?? "" },
+  });
+  let folder: string | undefined;
+  try { folder = fs.readdirSync(archive).find((n) => n.startsWith("backup-")); } catch { /* no folder = failed */ }
+  if (run.status !== 0 || !folder) {
+    return { ok: false, error: `Nothing was deleted: the backup before deletion failed. ${(run.stderr || run.stdout || "").trim().slice(-300)}` };
+  }
+  return { ok: true, archive, folder };
+}
+
+/** Removes a deleted user's uploaded photo(s). */
+export function removeUserUploads(userIds: number[]) {
+  const avatars = path.join(DATA_DIR, "uploads", "avatars");
+  if (!fs.existsSync(avatars) || !userIds.length) return;
+  const prefixes = userIds.map((id) => `u${id}-`);
+  for (const f of fs.readdirSync(avatars)) if (prefixes.some((p) => f.startsWith(p))) fs.rmSync(path.join(avatars, f), { force: true });
+}
+
 /** Back up, then delete one company and everything in it. */
 export function purgeTenant(
   tenantId: number,
@@ -55,16 +82,9 @@ export function purgeTenant(
   const accounts = d.prepare("SELECT name FROM accounts WHERE tenant_id = ? ORDER BY name").all(tenantId) as { name: string }[];
 
   // 2. verified backup first; no backup, no deletion
-  const archive = path.join(ARCHIVE_DIR, `${slugOf(t.name)}-${stamp()}`);
-  const dbPath = (d as unknown as { name: string }).name;
-  const run = spawnSync(process.execPath, [path.join(process.cwd(), "scripts", "backup.mjs")], {
-    cwd: process.cwd(), encoding: "utf8", timeout: 10 * 60_000,
-    env: { ...process.env, RETENTIA_DB_PATH: dbPath, RETENTIA_BACKUP_DIR: archive, RETENTIA_BACKUP_KEEP: "1", RETENTIA_BACKUP_COPY_TO: process.env.RETENTIA_BACKUP_COPY_TO ?? "" },
-  });
-  const backupFolder = fs.existsSync(archive) ? fs.readdirSync(archive).find((n) => n.startsWith("backup-")) : undefined;
-  if (run.status !== 0 || !backupFolder) {
-    return { ok: false, error: `Nothing was deleted: the backup before deletion failed. ${(run.stderr || run.stdout || "").trim().slice(-300)}` };
-  }
+  const b = backupBeforeDeletion(slugOf(t.name));
+  if (!b.ok) return b;
+  const { archive, folder: backupFolder } = b;
   const when = new Date().toISOString();
   fs.writeFileSync(path.join(archive, "deleted-data.json"), JSON.stringify({
     company: { id: t.id, name: t.name, slug: t.slug }, deleted_at: when, deleted_by: actor.email, reason,
@@ -84,11 +104,7 @@ export function purgeTenant(
   })();
 
   // 4. the deleted users' uploaded photos
-  const avatars = path.join(DATA_DIR, "uploads", "avatars");
-  if (fs.existsSync(avatars)) {
-    const prefixes = users.map((u) => `u${u.id}-`);
-    for (const f of fs.readdirSync(avatars)) if (prefixes.some((p) => f.startsWith(p))) fs.rmSync(path.join(avatars, f), { force: true });
-  }
+  removeUserUploads(users.map((u) => u.id));
   return { ok: true, archive, counts };
 }
 

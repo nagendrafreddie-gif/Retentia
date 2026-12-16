@@ -6,9 +6,10 @@ import { lookups } from "@/lib/queries";
 import { subtreeUserIds } from "@/lib/scope";
 import { PageHeader, Pill } from "@/components/ui";
 import { ActionForm, Submit } from "@/components/forms";
-import { offboardUserAction, resetUserPasswordAction, setUserGrantsAction, setUserStatusAction, updateUserAction } from "@/app/actions/org";
+import { deleteUserAction, offboardUserAction, resetUserPasswordAction, setUserGrantsAction, setUserStatusAction, updateUserAction } from "@/app/actions/org";
 import type { User } from "@/lib/types";
 import { CountrySelect } from "@/components/country-select";
+import { USER_DELETE_REASONS } from "@/lib/constants";
 
 export default async function UserDetail({ params }: { params: Promise<{ id: string }> }) {
   const ctx = await requireTenantAdmin();
@@ -24,6 +25,7 @@ export default async function UserDetail({ params }: { params: Promise<{ id: str
   const accGrants = new Set((db().prepare("SELECT account_id FROM user_account_grants WHERE user_id = ?").all(id) as { account_id: number }[]).map((r) => r.account_id));
   const owned = (db().prepare("SELECT COUNT(*) c FROM accounts WHERE owner_id = ?").get(id) as { c: number }).c;
   const directs = db().prepare("SELECT name FROM users WHERE reports_to = ? ORDER BY name").all(id) as { name: string }[];
+  const manager = u.reports_to ? users.find((x) => x.id === u.reports_to) : undefined;
   const subtreeAccounts = (db().prepare(`SELECT COUNT(*) c FROM accounts WHERE tenant_id = ? AND owner_id IN (${[...below].map(() => "?").join(",")})`).get(t, ...below) as { c: number }).c;
 
   return (
@@ -79,18 +81,51 @@ export default async function UserDetail({ params }: { params: Promise<{ id: str
         </ActionForm>
       </div>
 
-      <div className="card border-rose-200">
-        <h2 className="h2">Offboarding: Transfer / Reassign Book &amp; Direct Reports</h2>
-        <p className="muted mb-3">Moves all {owned} owned account(s) and {directs.length} direct report(s) to the successor in one step. Logged in the Company Audit Log.</p>
+      <div className="card">
+        <h2 className="h2">Transfer accounts &amp; direct reports</h2>
+        <p className="muted mb-3">
+          Moves all {owned} owned account(s) and {directs.length} direct report(s) to another person in one step, for example on a promotion,
+          a move to another team or project, leave or training. {u.name.split(" ")[0]} stays a user unless you tick Disable. Logged in the Company Audit Log.
+        </p>
         <ActionForm action={offboardUserAction.bind(null, id)} className="flex flex-wrap items-end gap-3">
-          <div className="w-72"><label className="label">Successor</label>
-            <select name="to_user_id" required className="input"><option value="">Select…</option>
-              {users.filter((x) => x.status === "active" && x.id !== id).map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+          <div className="w-72"><label className="label" htmlFor="successor">Transfer to</label>
+            <select id="successor" name="to_user_id" required className="input"><option value="">Select…</option>
+              {manager && manager.status === "active" && <option value={manager.id}>{manager.name} (reporting manager)</option>}
+              {users.filter((x) => x.status === "active" && x.id !== id && x.id !== manager?.id).map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
             </select></div>
           <label className="flex items-center gap-2 pb-2 text-sm"><input type="checkbox" name="move_grants" defaultChecked /> Also move additional access</label>
-          <label className="flex items-center gap-2 pb-2 text-sm"><input type="checkbox" name="disable" defaultChecked /> Disable {u.name.split(" ")[0]} afterwards</label>
-          <Submit className="btn-danger">Transfer &amp; offboard</Submit>
+          <label className="flex items-center gap-2 pb-2 text-sm"><input type="checkbox" name="disable" /> Disable {u.name.split(" ")[0]} afterwards</label>
+          <Submit className="btn-secondary">Transfer</Submit>
         </ActionForm>
+      </div>
+
+      <div className="card border-rose-200">
+        <h2 className="h2 text-rose-700">Delete user</h2>
+        {owned || directs.length ? (
+          <p className="text-sm text-slate-600">
+            {u.name.split(" ")[0]} still has {owned} account(s) and {directs.length} direct report(s). Transfer them above first; then you can delete.
+            {manager ? ` If no one else can take them yet, transfer them to the reporting manager, ${manager.name}.` : ""}
+          </p>
+        ) : (
+          <>
+            <p className="muted mb-3">
+              Removes {u.name} and their sign-in email from the system. A backup is taken first. The audit log keeps their name as
+              &quot;deleted user&quot;. This cannot be undone from the app.
+            </p>
+            <ActionForm action={deleteUserAction.bind(null, id)} className="grid gap-3 md:grid-cols-3">
+              <div><label className="label" htmlFor="del-reason">Reason</label>
+                <select id="del-reason" name="reason" required className="input" defaultValue="">
+                  <option value="" disabled>Select…</option>
+                  {USER_DELETE_REASONS.map((r) => <option key={r} value={r}>{r}</option>)}
+                </select></div>
+              <div><label className="label" htmlFor="del-other">Details (required for Other)</label>
+                <input id="del-other" name="reason_other" maxLength={300} className="input" /></div>
+              <div><label className="label" htmlFor="del-confirm">Type {u.email} to confirm</label>
+                <input id="del-confirm" name="confirm" required autoComplete="off" className="input" /></div>
+              <div className="md:col-span-3"><Submit className="btn-danger" pendingText="Backing up and deleting…">Delete user</Submit></div>
+            </ActionForm>
+          </>
+        )}
       </div>
     </div>
   );

@@ -4,7 +4,7 @@ import { createRequire } from "node:module";
 import fs from "node:fs";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
-import { APP, Client, Database, fd, fingerprint, MFA_SECRETS, MFA_USED, PASSWORDS, q, SA_EMAIL, Suite } from "./lib.mjs";
+import { APP, Client, Database, fd, fingerprint, MFA_SECRETS, PW, MFA_USED, PASSWORDS, q, SA_EMAIL, Suite } from "./lib.mjs";
 
 const require = createRequire(import.meta.url);
 
@@ -32,6 +32,7 @@ export async function phase7(base, dbPath, S) {
     await obs0007EditAdmin(t, base, dbPath, S);
     await obs0009Retention(t, base, dbPath, S);
     await obs0007PlanTiers(t, base, dbPath, page);
+    await obs0008DeleteUser(t, base, dbPath, S, page);
     await obs0001Recovery(t, base, dbPath); // last: it changes the Super Admin's password and authenticator
   } finally {
     await browser.close();
@@ -367,4 +368,73 @@ async function obs0007PlanTiers(t, base, dbPath, page) {
   const rw = new Database(dbPath); rw.prepare("UPDATE tenants SET plan_tier = 'Starter', seat_limit = 10 WHERE id = ?").run(G); rw.close();
   r = await upd("Starter", 10, "Tier Co Renamed");
   t.check(A, "an older company outside its tier range can still be renamed", !!r.result?.ok && q(dbPath, "SELECT name FROM tenants WHERE id = ?", G)[0].name === "Tier Co Renamed", r.result);
+}
+
+// ---------------------------------------------------------------- OBS-0008: transfer never deletes; delete only after transfer, with a reason
+async function obs0008DeleteUser(t, base, dbPath, S, page) {
+  const A = "OBS-0008 delete user";
+  const T = S.victim.tenantId;
+  const admin = await Client.login(base, S.victim.emails.admin);
+  const mk = async (name, email, reportsTo) => {
+    await admin.action("createUserAction", [null, fd({ name, email, password: PW, ...(reportsTo ? { reports_to: String(reportsTo) } : {}) })], { page: "/w/admin/users" });
+    return q(dbPath, "SELECT id FROM users WHERE email = ?", email)[0]?.id;
+  };
+  const M = await mk("Del Manager", "del.manager@brightwave.demo");
+  const X = await mk("Mario Del", "mario.del@brightwave.demo", M);
+  const Y = await mk("Del Report", "del.report@brightwave.demo", X);
+  const rw = new Database(dbPath); const acc = Number(rw.prepare("INSERT INTO accounts (tenant_id, name, owner_id) VALUES (?, 'Del Account', ?)").run(T, X).lastInsertRowid); rw.close();
+  if (!M || !X || !Y) return t.check(A, "setup: three users", false, { M, X, Y });
+  const marioSession = await Client.login(base, "mario.del@brightwave.demo");
+  const del = (args, who = admin, id = X) => who.action("deleteUserAction", [id, null, fd(args)], { page: `/w/admin/users/${id}` });
+  const good = { reason: "Other", reason_other: "Left for a partner company", confirm: "mario.del@brightwave.demo" };
+
+  // page: transfer first; the reporting manager is offered but not pre-selected; Disable is off
+  const p = await page(S.victim.emails.admin);
+  await p.goto(`${base}/w/admin/users/${X}`);
+  const sel = await p.$$eval("#successor option", (os) => os.map((o) => ({ v: o.value, t: o.textContent, s: o.selected })));
+  t.check(A, "the reporting manager is offered as a fallback, not chosen by default",
+    sel[0].v === "" && sel[0].s && sel[1]?.t.includes("Del Manager (reporting manager)") && sel.length > 3, sel.slice(0, 3));
+  t.check(A, "transfer does not disable the person by default", (await p.isChecked('input[name="disable"]')) === false);
+  t.check(A, "the Delete section asks to transfer first while they still have accounts or reports",
+    (await p.locator("#del-reason").count()) === 0 && /Transfer them above first/.test(await p.textContent("body")));
+
+  let r = await del(good);
+  t.check(A, "delete is refused until accounts and direct reports are transferred", /Transfer .* first/.test(r.result?.error ?? "") && q(dbPath, "SELECT 1 FROM users WHERE id = ?", X).length === 1, r.result);
+
+  // transfer to someone who is NOT in their reporting line: allowed, and the person stays active
+  r = await admin.action("offboardUserAction", [X, null, fd({ to_user_id: String(S.victim.users.csm1), move_grants: "on" })], { page: `/w/admin/users/${X}` });
+  const after = q(dbPath, "SELECT (SELECT owner_id FROM accounts WHERE id = ?) owner, (SELECT reports_to FROM users WHERE id = ?) yto, (SELECT status FROM users WHERE id = ?) xs", acc, Y, X)[0];
+  t.check(A, "accounts and reports can go to anyone, not only the manager; the person stays active",
+    after.owner === S.victim.users.csm1 && after.yto === S.victim.users.csm1 && after.xs === "active", { r: r.result, after });
+
+  r = await del({ ...good, reason: "" });
+  t.check(A, "a reason is required", /reason/.test(r.result?.error ?? ""), r.result);
+  r = await del({ ...good, reason_other: "" });
+  t.check(A, "Other needs a written reason", /Other/.test(r.result?.error ?? ""), r.result);
+  r = await del({ ...good, confirm: "someone@else.demo" });
+  t.check(A, "the email must be typed to confirm", /to confirm/.test(r.result?.error ?? ""), r.result);
+  r = await del(good, admin, S.victim.users.admin);
+  t.check(A, "you cannot delete yourself", /yourself/.test(r.result?.error ?? ""), r.result);
+  const attacker = await Client.login(base, S.attacker.emails.admin);
+  r = await del(good, attacker);
+  t.check(A, "another company's admin cannot delete this user", q(dbPath, "SELECT 1 FROM users WHERE id = ?", X).length === 1, r.result ?? r.status);
+  const csm = await Client.login(base, S.victim.emails.csm1);
+  await del(good, csm);
+  t.check(A, "a non-admin cannot delete users", q(dbPath, "SELECT 1 FROM users WHERE id = ?", X).length === 1);
+
+  const archives = path.join(path.dirname(dbPath), "archives");
+  r = await del(good);
+  const email = "mario.del@brightwave.demo";
+  const leftovers = q(dbPath, "SELECT 'users' t FROM users WHERE email = ? UNION ALL SELECT 'audit' FROM audit_log WHERE lower(actor_email) = ? OR instr(lower(details), ?) > 0", email, email, email);
+  t.check(A, "delete removes the user and their email from the whole database (audit keeps the name)",
+    q(dbPath, "SELECT 1 FROM users WHERE id = ?", X).length === 0 && leftovers.length === 0 && q(dbPath, "SELECT 1 FROM audit_log WHERE actor_email = 'deleted user (Mario Del)'").length > 0, { redirect: r.redirect, leftovers });
+  const log = q(dbPath, "SELECT details FROM audit_log WHERE action = 'user.delete' ORDER BY id DESC LIMIT 1")[0]?.details ?? "";
+  t.check(A, "the reason is recorded in the Company Audit Log", /"reason":"Other"/.test(log) && /partner company/.test(log), log);
+  const folder = fs.existsSync(archives) ? fs.readdirSync(archives).find((n) => n.startsWith(`user-${X}-`)) : null;
+  let inBackup = false;
+  if (folder) { const b = fs.readdirSync(path.join(archives, folder)).find((n) => n.startsWith("backup-")); const d = new Database(path.join(archives, folder, b, "retentia.db"), { readonly: true }); inBackup = !!d.prepare("SELECT 1 FROM users WHERE email = ?").get(email); d.close(); }
+  t.check(A, "a backup holding the user was taken before the deletion", inBackup, folder);
+  t.check(A, "their sessions end", (await marioSession.get("/w")).status !== 200);
+  t.check(A, "the people and accounts they handed over are untouched",
+    q(dbPath, "SELECT owner_id FROM accounts WHERE id = ?", acc)[0]?.owner_id === S.victim.users.csm1 && q(dbPath, "SELECT 1 FROM users WHERE id = ?", Y).length === 1);
 }

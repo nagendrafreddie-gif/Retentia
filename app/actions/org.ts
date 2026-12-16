@@ -9,6 +9,9 @@ import { subtreeUserIds } from "@/lib/scope";
 import { buWouldCycle } from "@/lib/bu";
 import { normalizeCountry } from "@/lib/countries";
 import type { ActionResult, Tenant, User } from "@/lib/types";
+import { USER_DELETE_REASONS } from "@/lib/constants";
+import { backupBeforeDeletion, removeUserUploads } from "@/lib/retention";
+import { redirect } from "next/navigation";
 
 const str = (fd: FormData, k: string) => String(fd.get(k) ?? "").trim();
 const optId = (fd: FormData, k: string) => { const v = str(fd, k); return v ? Number(v) : null; };
@@ -297,4 +300,50 @@ export async function offboardUserAction(userId: number, _: ActionResult, fd: Fo
   });
   refresh();
   return { ok: `Transferred ${result.accounts} account(s) and ${result.reports} direct report(s) to ${to.name}${disable ? `; ${u.name} disabled` : ""}.` };
+}
+
+/**
+ * OBS-0008: delete a user. Only once nobody depends on them: their accounts and direct reports must
+ * have been transferred first (transfer is a separate step and never deletes). A reason is required.
+ * A verified backup is taken first; then the person and their sign-in email leave the database:
+ * the audit log keeps their name ("deleted user") but not their email.
+ */
+export async function deleteUserAction(userId: number, _: ActionResult, fd: FormData): Promise<ActionResult> {
+  { const tooLong = fieldLengthError(fd); if (tooLong) return { error: tooLong }; } // H4: no oversized text
+  const ctx = await requireTenantAdmin();
+  let u: User;
+  try { u = tenantUser(ctx, userId); } catch (e) { return { error: (e as Error).message }; }
+  if (userId === ctx.user.id) return { error: "You cannot delete yourself." };
+  const reason = String(fd.get("reason") ?? "");
+  const note = String(fd.get("reason_other") ?? "").trim();
+  if (!(USER_DELETE_REASONS as readonly string[]).includes(reason)) return { error: "Choose a reason for deleting this user." };
+  if (reason === "Other" && !note) return { error: "Describe the reason when you choose Other." };
+  const t = ctx.tenant.id;
+  const owned = (db().prepare("SELECT COUNT(*) n FROM accounts WHERE owner_id = ? AND tenant_id = ?").get(userId, t) as { n: number }).n;
+  const reports = (db().prepare("SELECT COUNT(*) n FROM users WHERE reports_to = ? AND tenant_id = ?").get(userId, t) as { n: number }).n;
+  if (owned || reports) {
+    return { error: `Transfer ${u.name}'s ${owned} account(s) and ${reports} direct report(s) to someone first (Transfer section above), then delete.` };
+  }
+  if (u.is_company_admin) {
+    const others = (db().prepare("SELECT COUNT(*) n FROM users WHERE tenant_id = ? AND is_company_admin = 1 AND status = 'active' AND id != ?").get(t, userId) as { n: number }).n;
+    if (!others) return { error: "This is the only active Company Admin. Make someone else a Company Admin first." };
+  }
+  if (String(fd.get("confirm") ?? "").trim().toLowerCase() !== u.email.toLowerCase()) {
+    return { error: `Type ${u.email} to confirm.` };
+  }
+
+  const b = backupBeforeDeletion(`user-${userId}`);
+  if (!b.ok) return { error: b.error };
+  const label = `deleted user (${u.name})`;
+  tx(() => {
+    db().prepare("DELETE FROM users WHERE id = ? AND tenant_id = ?").run(userId, t); // sessions and grants cascade
+    // the email leaves the database: scrub it from the audit trail, keep the name so history still reads
+    db().prepare("UPDATE audit_log SET actor_email = ? WHERE actor_id = ? AND tenant_id IS ?").run(label, userId, t);
+    db().prepare("UPDATE audit_log SET details = REPLACE(details, ?, ?) WHERE tenant_id = ? AND instr(lower(details), lower(?)) > 0")
+      .run(u.email, label, t, u.email);
+  });
+  removeUserUploads([userId]);
+  audit(ctx, "company", "user.delete", { user: u.name, reason, ...(note ? { note } : {}), backup: b.folder });
+  refresh();
+  redirect(`/w/admin/users?deleted=${encodeURIComponent(u.name)}`);
 }

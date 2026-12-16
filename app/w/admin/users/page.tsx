@@ -11,7 +11,8 @@ import { countryCode } from "@/lib/countries";
 
 type Row = User & { role: string | null; bu: string | null; accounts: number; reports: number; grants: number };
 
-export default async function UsersPage() {
+export default async function UsersPage({ searchParams }: { searchParams: Promise<{ deleted?: string }> }) {
+  const { deleted } = await searchParams;
   const ctx = await requireTenantAdmin();
   const t = ctx.tenant.id;
   const users = db().prepare(
@@ -51,6 +52,11 @@ export default async function UsersPage() {
   return (
     <div className="max-w-6xl space-y-6">
       <PageHeader title="Users & Access" subtitle={`${active.length} of ${ctx.tenant.seat_limit} seats used (${ctx.tenant.plan_tier} plan)`} />
+      {deleted && (
+        <div role="status" className="mb-6 rounded-md border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900">
+          <strong>{deleted}</strong> was deleted. A backup taken just before is in the archives folder.
+        </div>
+      )}
       <div className="card">
         <h2 className="h2 mb-3">Add user</h2>
         {roles.length === 0 && <p className="mb-3 text-sm text-amber-700">Tip: create Roles and Business Units first under <Link className="link" href="/w/admin/org">Roles &amp; Business Units</Link>.</p>}
