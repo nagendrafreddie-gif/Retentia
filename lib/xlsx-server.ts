@@ -1,5 +1,6 @@
 import "server-only";
 import * as XLSX from "@e965/xlsx";
+import { csvSafe } from "./text-input";
 
 export function xlsxResponse(sheets: Record<string, Record<string, unknown>[] | unknown[][]>, filename: string, headersFor?: Record<string, string[]>) {
   const wb = XLSX.utils.book_new();
@@ -20,7 +21,9 @@ export function xlsxResponse(sheets: Record<string, Record<string, unknown>[] | 
 }
 
 export function csvResponse(rows: Record<string, unknown>[], filename: string) {
-  const ws = XLSX.utils.json_to_sheet(rows);
+  // CSV has no cell types: neutralise text that a spreadsheet would run as a formula (H3)
+  const safeRows = rows.map((r) => Object.fromEntries(Object.entries(r).map(([k, v]) => [csvSafe(k), csvSafe(v)])));
+  const ws = XLSX.utils.json_to_sheet(safeRows);
   const csv = XLSX.utils.sheet_to_csv(ws);
   return new Response("﻿" + csv, {
     headers: { "Content-Type": "text/csv; charset=utf-8", "Content-Disposition": `attachment; filename="${filename}"` },

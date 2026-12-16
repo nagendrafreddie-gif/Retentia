@@ -10,6 +10,7 @@ import { recalcAccount, recalcTenant } from "@/lib/scoring";
 import type { Account, ActionResult } from "@/lib/types";
 import { assertValidParent, type ParentRef } from "@/lib/hierarchy";
 import { cleanLabel } from "@/lib/hierarchy-shared";
+import { formulaError } from "@/lib/text-input";
 
 const str = (fd: FormData, k: string) => String(fd.get(k) ?? "").trim();
 const accName = (t: number, id: number) => (db().prepare("SELECT name FROM accounts WHERE id = ? AND tenant_id = ?").get(id, t) as { name: string } | undefined)?.name ?? `#${id}`;
@@ -46,6 +47,7 @@ export async function saveAccountAction(accountId: number | null, _: ActionResul
       if (manage) {
         const name = str(fd, "name");
         if (!name) throw new Error("Account name is required.");
+        if (name !== existing?.name) { const fe = formulaError("Account name", name); if (fe) throw new Error(fe + "."); }
         // ---- customer Parent / Child hierarchy (only when the form carries it) ----
         let parentId = existing?.parent_account_id ?? null;
         let dimension = existing?.child_dimension_type ?? null;
@@ -59,6 +61,7 @@ export async function saveAccountAction(accountId: number | null, _: ActionResul
             parentId = Number(pRaw);
             if (parentId !== existing?.parent_account_id && !canSeeAccount(ctx, parentId)) throw new Error("Parent account not found in this company.");
             segment = cleanLabel(fd.get("child_segment_label"));
+            if (segment && segment !== existing?.child_segment_label) { const fe = formulaError("Child segment", segment); if (fe) throw new Error(fe + "."); }
             dimension = null;
           } else {
             parentId = null;

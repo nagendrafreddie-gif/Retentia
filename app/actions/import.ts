@@ -7,6 +7,7 @@ import { tenantMetrics, writeMetricValue } from "@/lib/accounts";
 import { recalcAccounts } from "@/lib/scoring";
 import { assertValidParent } from "@/lib/hierarchy";
 import { cleanLabel } from "@/lib/hierarchy-shared";
+import { formulaError } from "@/lib/text-input";
 
 export interface ImportRow {
   name: string;
@@ -48,6 +49,9 @@ export async function importAccountsAction(payload: { fileName: string; rows: Im
       const name = String(r.name ?? "").trim();
       if (!name) { errors.push(`Row ${line}: missing Account Name — skipped`); return; }
       try {
+        // H3: a name that starts like a formula would run in Excel when someone opens an export
+        if (!findAcc.get(t, name)) { const fe = formulaError("Account Name", name); if (fe) throw new Error(fe); }
+        if (r.childSegment) { const fe = formulaError("Child segment", String(r.childSegment).trim()); if (fe) throw new Error(fe); }
         if (r.ownerId != null && !validUsers.has(r.ownerId)) throw new Error("unknown owner");
         if (r.buId != null && !validBus.has(r.buId)) throw new Error("unknown internal business unit");
         const renewal = r.renewal === undefined ? undefined : r.renewal ? toDate(String(r.renewal)) : null;
