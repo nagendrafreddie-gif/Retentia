@@ -1,0 +1,38 @@
+// One command for the whole pack:
+//   node run-all.mjs            -> phases 1-4 (about 1-2 minutes)
+//   node run-all.mjs 1 2        -> only those phases
+//   node run-all.mjs scale      -> phase 5 load test (about 4 minutes, separate database)
+// Uses the existing production build in ../retentia/.next and a throw-away database in %TEMP%.
+import fs from "node:fs";
+import path from "node:path";
+import { freshDbPath, startServer, HERE, PW } from "./lib.mjs";
+import { seed } from "./seed-two-companies.mjs";
+
+const args = process.argv.slice(2);
+if (args.includes("scale")) {
+  await import("./phase5-scale.mjs");
+} else {
+  const want = args.length ? args.map(Number) : [1, 2, 3, 4];
+  const dbPath = freshDbPath("isolation");
+  const port = Number(process.env.TEST_PORT || 3410);
+  const srv = await startServer(dbPath, port, { SUPERADMIN_PASSWORD: PW });
+  let failed = 0;
+  try {
+    console.log(`Scratch server ${srv.base}, database ${dbPath}\nSeeding Brightwave Analytics and Ironclad Logistics through the app's own actions...`);
+    const S = await seed(srv.base, dbPath);
+    fs.mkdirSync(path.join(HERE, "results"), { recursive: true });
+    fs.writeFileSync(path.join(HERE, "results", "seed.json"), JSON.stringify(S, null, 1));
+    const phases = {
+      1: async () => (await import("./phase1-isolation.mjs")).phase1(srv.base, dbPath, S),
+      2: async () => (await import("./phase2-roles.mjs")).phase2(srv.base, dbPath, S),
+      3: async () => (await import("./phase3-auth-input.mjs")).phase3(srv.base, dbPath, S),
+      4: async () => (await import("./phase4-accuracy.mjs")).phase4(srv.base, dbPath, S),
+    };
+    for (const p of want) failed += await phases[p]();
+  } finally {
+    fs.writeFileSync(path.join(HERE, "results", "server.log"), srv.log());
+    await srv.stop();
+  }
+  console.log(failed ? `${failed} check(s) FAILED: see results/*.json` : "All checks passed");
+  process.exitCode = failed ? 1 : 0;
+}

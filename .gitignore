@@ -43,3 +43,6 @@ docs/**/node_modules/
 docs/videos/**/*.jpg
 docs/videos/**/*.txt
 docs/videos/**/*.json
+
+# test run output (may contain masked live e-mails)
+tests/security/results/
