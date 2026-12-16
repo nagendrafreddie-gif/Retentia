@@ -4,7 +4,7 @@ import { db, tx } from "@/lib/db";
 import { requireTenantAdmin } from "@/lib/auth";
 import { audit } from "@/lib/audit";
 import { tenantMetrics, writeMetricValue } from "@/lib/accounts";
-import { recalcAccounts } from "@/lib/scoring";
+import { inSlices, recalcAccountsAsync } from "@/lib/scoring";
 import { parseMetricInput } from "@/lib/metric-utils";
 import { syncRenewalCountdown } from "@/lib/renewal-sync";
 import { assertValidParent } from "@/lib/hierarchy";
@@ -25,6 +25,9 @@ export interface ImportRow {
   metrics: Record<string, { v: unknown; w?: string }>;
 }
 export interface ImportResult { error?: string; created?: number; updated?: number; unchanged?: number; errors?: string[]; fileName?: string }
+
+/** companies with an import in progress (this server process) */
+const importing = new Set<number>();
 
 /** Renewal dates are calendar dates: read as written, never through the server's local time (H5). */
 function toDate(s: string, order?: DateOrder): string {
@@ -54,9 +57,13 @@ export async function importAccountsAction(payload: { fileName: string; rows: Im
   const byName = new Map<string, number[]>();
   payload.rows.forEach((r, i) => { const k = dupKey(r.name); if (k) byName.set(k, [...(byName.get(k) ?? []), lineOf(r, i)]); });
 
-  tx(() => {
+  // H2: the work runs in ~12 ms slices (one transaction each) so other companies are served in between;
+  // only one import per company at a time
+  if (importing.has(t)) return { error: "An import is already running for this company. Try again when it has finished." };
+  importing.add(t);
+  try {
     // pass 1: create / update every account and its metrics
-    payload.rows.forEach((r, i) => {
+    await inSlices(payload.rows, (r, i) => {
       const line = lineOf(r, i); // header is row 1
       const name = String(r.name ?? "").trim();
       if (!name) { errors.push(`Row ${line}: missing Account Name — skipped`); return; }
@@ -118,7 +125,7 @@ export async function importAccountsAction(payload: { fileName: string; rows: Im
 
     const byLine = new Map(done.map((x) => [x.line, x]));
     // pass 2: link Child accounts to Parents (a parent may appear anywhere in the file, or already exist)
-    payload.rows.forEach((r, i) => {
+    await inSlices(payload.rows, (r, i) => {
       if (r.parentName === undefined && r.childSegment === undefined) return;
       const d = byLine.get(lineOf(r, i));
       if (!d) return;
@@ -154,7 +161,7 @@ export async function importAccountsAction(payload: { fileName: string; rows: Im
       }
     });
 
-    for (const d of done) {
+    await inSlices(done, (d) => {
       if (d.isNew) created++;
       else if (d.changes.length) updated++;
       else unchanged++;
@@ -162,9 +169,14 @@ export async function importAccountsAction(payload: { fileName: string; rows: Im
         touched.push(d.id);
         audit(ctx, "company", "account.import", `${payload.fileName}: ${d.changes.join("; ")}`, { accountId: d.id });
       }
+    });
+    if (touched.length) {
+      syncRenewalCountdown(t, touched); // Days to Renewal follows the renewal date
+      await recalcAccountsAsync(t, touched);
     }
-  });
-  if (touched.length) { recalcAccounts(t, touched); syncRenewalCountdown(t, touched); } // Days to Renewal follows the renewal date
+  } finally {
+    importing.delete(t);
+  }
   audit(ctx, "company", "import.complete", { file: payload.fileName, rows: payload.rows.length, created, updated, unchanged, errors: errors.length });
   revalidatePath("/w", "layout");
   return { created, updated, unchanged, errors: errors.slice(0, 200), fileName: payload.fileName };

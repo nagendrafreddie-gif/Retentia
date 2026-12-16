@@ -2,13 +2,13 @@ import "server-only";
 import { db } from "./db";
 import { todayIn } from "./dates";
 import { daysUntil, DAYS_TO_RENEWAL_RE } from "./renewal";
-import { recalcAccounts } from "./scoring";
+import { recalcAccountsAsync } from "./scoring";
 
 /**
  * Keeps the "Days to Renewal" metric equal to the days left until each account's renewal date, counted
  * from today in India. It used to be a typed-in number that never counted down, while scoring rules
  * (e.g. "renewal within 90 days") read it. Accounts without a renewal date keep whatever was typed.
- * Returns the ids of accounts whose value changed (they are rescored here).
+ * Returns the ids of accounts whose value changed: the caller rescores them.
  */
 export function syncRenewalCountdown(tenantId: number, accountIds?: number[], now = new Date()): number[] {
   const metric = (db().prepare("SELECT id, name, format FROM metrics WHERE tenant_id = ?").all(tenantId) as { id: number; name: string; format: string }[])
@@ -36,7 +36,6 @@ export function syncRenewalCountdown(tenantId: number, accountIds?: number[], no
       changed.push(r.id);
     }
   })();
-  if (changed.length) recalcAccounts(tenantId, changed);
   return changed;
 }
 
@@ -47,5 +46,7 @@ export function ensureDailyRenewalCountdown(tenantId: number, now = new Date()) 
   const last = db().prepare("SELECT value FROM app_meta WHERE key = ?").get(key) as { value: string } | undefined;
   if (last?.value === today) return;
   db().prepare("INSERT INTO app_meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(key, today);
-  syncRenewalCountdown(tenantId, undefined, now);
+  const changed = syncRenewalCountdown(tenantId, undefined, now);
+  // rescored in the background, in slices, so this request and other companies are not held up
+  if (changed.length) recalcAccountsAsync(tenantId, changed).catch((e) => console.error(`[renewal countdown] company ${tenantId}:`, e));
 }

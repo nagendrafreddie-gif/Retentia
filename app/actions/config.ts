@@ -4,7 +4,7 @@ import { db } from "@/lib/db";
 import { requireTenantAdmin } from "@/lib/auth";
 import { fieldLengthError, lengthError } from "@/lib/text-input";
 import { audit } from "@/lib/audit";
-import { recalcTenant } from "@/lib/scoring";
+import { rescoreMessage, rescoreTenant } from "@/lib/scoring";
 import { comparatorsFor, isNumericFormat, metricOptions, nodeMetricIds } from "@/lib/metric-utils";
 import type { ActionResult, ConditionNode, Metric, MetricFormat, Rule } from "@/lib/types";
 
@@ -62,9 +62,9 @@ export async function updateMetricAction(metricId: number, _: ActionResult, fd: 
       for (const r of rows) if (!opts.includes(r.value_text)) cleared += db().prepare("DELETE FROM metric_values WHERE metric_id = ? AND account_id = ?").run(metricId, r.account_id).changes;
     }
     audit(ctx, "company", "metric.update", { metric: old.name, ...m, options: m.options.join(", "), values_cleared: cleared });
-    recalcTenant(ctx.tenant.id);
+    const rs = await rescoreTenant(ctx.tenant.id);
     revalidatePath("/w", "layout");
-    return { ok: `Saved.${cleared ? ` ${cleared} incompatible stored value(s) were cleared.` : ""} Scores recalculated.` };
+    return { ok: `Saved.${cleared ? ` ${cleared} incompatible stored value(s) were cleared.` : ""} ${rescoreMessage(rs)}` };
   } catch (e) {
     return { error: (e as Error).message };
   }
@@ -145,9 +145,9 @@ export async function saveRuleAction(ruleId: number | null, payload: { name: str
       .run(t, payload.name.trim(), json, points, payload.flag, payload.active ? 1 : 0, order).lastInsertRowid);
   }
   audit(ctx, "company", "rule.save", { rule: payload.name, points, flag: payload.flag, active: payload.active });
-  const n = recalcTenant(t);
+  const rs = await rescoreTenant(t);
   revalidatePath("/w", "layout");
-  return { ok: `Rule saved. ${n} account score(s) recalculated.` };
+  return { ok: rs.background ? `Rule saved. ${rescoreMessage(rs)}` : `Rule saved. ${rs.count} account score(s) recalculated.` };
 }
 
 export async function deleteRuleAction(ruleId: number) {
@@ -156,7 +156,7 @@ export async function deleteRuleAction(ruleId: number) {
   if (!r) return;
   db().prepare("DELETE FROM rules WHERE id = ? AND tenant_id = ?").run(ruleId, ctx.tenant.id);
   audit(ctx, "company", "rule.delete", { rule: r.name });
-  recalcTenant(ctx.tenant.id);
+  await rescoreTenant(ctx.tenant.id);
   revalidatePath("/w", "layout");
 }
 
@@ -166,7 +166,7 @@ export async function toggleRuleAction(ruleId: number) {
   if (!r) return;
   db().prepare("UPDATE rules SET active = ? WHERE id = ?").run(r.active ? 0 : 1, ruleId);
   audit(ctx, "company", r.active ? "rule.deactivate" : "rule.activate", { rule: r.name });
-  recalcTenant(ctx.tenant.id);
+  await rescoreTenant(ctx.tenant.id);
   revalidatePath("/w", "layout");
 }
 
@@ -188,10 +188,10 @@ export async function updateCompanySettingsAction(_: ActionResult, fd: FormData)
     db().prepare("UPDATE tenants SET report_schedule=?, base_score=?, green_min=?, yellow_min=?, renewal_window_days=?, stale_days=? WHERE id = ?")
       .run(sched, base, green, yellow, rw, stale, ctx.tenant.id);
     audit(ctx, "company", "settings.update", { report_schedule: sched, base_score: base, green_min: green, yellow_min: yellow, renewal_window_days: rw, stale_days: stale });
-    recalcTenant(ctx.tenant.id);
   } catch (e) {
     return { error: (e as Error).message };
   }
+  const rs = await rescoreTenant(ctx.tenant.id);
   revalidatePath("/w", "layout");
-  return { ok: "Settings saved. Scores recalculated." };
+  return { ok: `Settings saved. ${rescoreMessage(rs)}` };
 }

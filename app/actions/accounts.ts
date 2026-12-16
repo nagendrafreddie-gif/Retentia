@@ -6,7 +6,7 @@ import { requireTenant, requireTenantAdmin } from "@/lib/auth";
 import { audit } from "@/lib/audit";
 import { assignableOwners, canManageAccounts, canSeeAccount } from "@/lib/scope";
 import { canEditMetric, tenantMetrics, writeMetricValue } from "@/lib/accounts";
-import { recalcAccount, recalcTenant } from "@/lib/scoring";
+import { recalcAccount, rescoreMessage, rescoreTenant } from "@/lib/scoring";
 import { syncRenewalCountdown } from "@/lib/renewal-sync";
 import type { Account, ActionResult } from "@/lib/types";
 import { assertValidParent, type ParentRef } from "@/lib/hierarchy";
@@ -130,8 +130,8 @@ export async function saveAccountAction(accountId: number | null, _: ActionResul
     return { error: (e as Error).message };
   }
   if (changes.length) {
-    recalcAccount(t, id);
     syncRenewalCountdown(t, [id]); // Days to Renewal follows the renewal date
+    recalcAccount(t, id);
     audit(ctx, "company", existing ? "account.update" : "account.create", changes.join("; "), { accountId: id });
     const newOwner = (db().prepare("SELECT owner_id FROM accounts WHERE id = ?").get(id) as { owner_id: number | null }).owner_id;
     for (const k of cascaded)
@@ -159,8 +159,8 @@ export async function updateMetricInlineAction(accountId: number, metricId: numb
   }
   const note = str(fd, "note");
   if (change || note) {
-    recalcAccount(t, accountId);
     syncRenewalCountdown(t, [accountId]);
+    recalcAccount(t, accountId);
     audit(ctx, "company", "account.metric.update", change ? (note ? `${change} — note: ${note}` : change) : `${m.name} confirmed unchanged — note: ${note}`, { accountId });
   }
   revalidatePath("/w", "layout");
@@ -179,8 +179,8 @@ export async function deleteAccountAction(accountId: number) {
 
 export async function recalcAllAction(_: ActionResult): Promise<ActionResult> {
   const ctx = await requireTenantAdmin();
-  const n = recalcTenant(ctx.tenant.id);
-  audit(ctx, "company", "scores.recalculate_all", { accounts: n });
+  const r = await rescoreTenant(ctx.tenant.id); // in slices: other companies keep working meanwhile
+  audit(ctx, "company", "scores.recalculate_all", { accounts: r.count });
   revalidatePath("/w", "layout");
-  return { ok: `Recalculated ${n} account(s).` };
+  return { ok: r.background ? `Recalculated: ${rescoreMessage(r)}` : `Recalculated ${r.count} account(s).` };
 }

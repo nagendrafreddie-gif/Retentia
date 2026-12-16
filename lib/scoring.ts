@@ -75,3 +75,59 @@ export function recalcTenant(tenantId: number): number {
   recalcAccounts(tenantId, ids);
   return ids.length;
 }
+
+// ---------------------------------------------------------------- H2: heavy work without freezing other companies
+//
+// SQLite calls are synchronous: one long loop holds the whole server, so every other company waited for a
+// 5,000-row import or a full rescore. Work is now done in slices of about 12 ms, each in its own transaction,
+// with a short pause between slices so other requests are answered in the gaps.
+
+/** Time budget of one slice of heavy work, in milliseconds. */
+export const SLICE_MS = 12;
+/** Pause between slices: long enough for waiting requests to get through several steps, not just one. */
+export const yieldToOthers = () => new Promise<void>((r) => setTimeout(r, 4));
+
+/** Runs fn over items in time slices (one transaction per slice), yielding between slices. */
+export async function inSlices<T>(items: T[], fn: (item: T, index: number) => void, stop?: () => boolean): Promise<boolean> {
+  let i = 0;
+  while (i < items.length) {
+    if (stop?.()) return false;
+    const start = performance.now();
+    db().transaction(() => {
+      do { fn(items[i], i); i++; } while (i < items.length && performance.now() - start < SLICE_MS);
+    })();
+    if (i < items.length) await yieldToOthers();
+  }
+  return true;
+}
+
+// a newer full rescore of a company makes older rescoring of that company pointless: they stop early
+const fullGen = new Map<number, number>();
+
+/** Rescores the given accounts in slices. Returns false if a newer full rescore took over. */
+export async function recalcAccountsAsync(tenantId: number, accountIds: number[]): Promise<boolean> {
+  const gen = fullGen.get(tenantId) ?? 0;
+  const c = loadCtx(tenantId);
+  return inSlices(accountIds, (id) => persist(tenantId, id, computeExplain(c, valuesFor(id))), () => (fullGen.get(tenantId) ?? 0) !== gen);
+}
+
+/** Companies up to this size are rescored before the click returns; bigger ones in the background. */
+export const BACKGROUND_FROM = 2000;
+
+/**
+ * Rescores a whole company after a rule or setting change. Small companies: waits (a second or two at
+ * most) so the page shows new scores. Large ones: returns at once and rescores in the background.
+ */
+export async function rescoreTenant(tenantId: number): Promise<{ count: number; background: boolean }> {
+  const gen = (fullGen.get(tenantId) ?? 0) + 1;
+  fullGen.set(tenantId, gen);
+  const ids = (db().prepare("SELECT id FROM accounts WHERE tenant_id = ?").all(tenantId) as { id: number }[]).map((r) => r.id);
+  const c = loadCtx(tenantId);
+  const job = inSlices(ids, (id) => persist(tenantId, id, computeExplain(c, valuesFor(id))), () => fullGen.get(tenantId) !== gen);
+  if (ids.length < BACKGROUND_FROM) { await job; return { count: ids.length, background: false }; }
+  job.catch((e) => console.error(`[rescore] company ${tenantId}:`, e));
+  return { count: ids.length, background: true };
+}
+
+export const rescoreMessage = (r: { count: number; background: boolean }) =>
+  r.background ? `Rescoring ${r.count.toLocaleString("en-US")} accounts in the background; scores update within a minute.` : `Scores recalculated.`;

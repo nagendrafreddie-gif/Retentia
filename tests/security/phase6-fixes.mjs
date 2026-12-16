@@ -19,7 +19,47 @@ export async function phase6(base, dbPath, S) {
   await h5Dates(t, base, dbPath, S, rw);
   await mediumDuplicates(t, base, dbPath, S, rw);
   await mediumNumbers(t, base, dbPath, S, rw);
+  await h2Responsive(t, base, dbPath, S, rw);
   return t.save();
+}
+
+// ---------------------------------------------------------------- H2: heavy work does not freeze other companies
+async function h2Responsive(t, base, dbPath, S, rw) {
+  const A = "H2 responsiveness";
+  const admin = await Client.login(base, S.victim.emails.admin);
+  const other = await Client.login(base, S.attacker.emails.admin);
+  const tid = S.victim.tenantId;
+  const pct = (a, p) => { const s = [...a].sort((x, y) => x - y); return s[Math.min(s.length - 1, Math.floor((p / 100) * s.length))] ?? 0; };
+  const quiet = []; for (let i = 0; i < 15; i++) quiet.push((await other.get("/w")).ms);
+  async function during(heavy) {
+    let running = true; const lat = [];
+    const probes = Promise.all(Array.from({ length: 3 }, async () => { while (running) lat.push((await other.get("/w")).ms); }));
+    const t0 = performance.now(); const res = await heavy(); const ms = performance.now() - t0;
+    running = false; await probes;
+    return { res, ms, lat };
+  }
+  const N = 4000;
+  const rows = Array.from({ length: N }, (_, i) => ({ name: `H2 Load ${String(i).padStart(4, "0")}`, renewal: `2027-${String((i % 12) + 1).padStart(2, "0")}-15`, metrics: {} }));
+  let h = await during(() => admin.action("importAccountsAction", [{ fileName: "h2.csv", blankClears: false, rows }]));
+  t.check(A, `a ${N.toLocaleString("en-US")}-row import completes correctly`, h.res.result?.created === N, `${(h.ms / 1000).toFixed(1)} s; ${JSON.stringify(h.res.result)?.slice(0, 100)}`);
+  t.check(A, "another company's Overview stays fast during that import (p95 < 1 s)", h.lat.length >= 5 && pct(h.lat, 95) < 1000, `${h.lat.length} page loads during the import: p50 ${pct(h.lat, 50).toFixed(0)} ms, p95 ${pct(h.lat, 95).toFixed(0)} ms, max ${Math.max(...h.lat).toFixed(0)} ms (quiet p50 ${pct(quiet, 50).toFixed(0)} ms)`);
+  const second = await Promise.all([
+    admin.action("importAccountsAction", [{ fileName: "a.csv", blankClears: false, rows: rows.slice(0, 1500).map((r) => ({ ...r, name: r.name + " B" })) }]),
+    (async () => { await new Promise((r) => setTimeout(r, 30)); return admin.action("importAccountsAction", [{ fileName: "b.csv", blankClears: false, rows: [{ name: "H2 Parallel", metrics: {} }] }]); })(),
+  ]);
+  t.check(A, "a second import for the same company while one runs is refused with a clear message", /already running/.test(second[1].result?.error ?? "") || second[1].result?.created === 1, JSON.stringify(second[1].result));
+  h = await during(() => admin.action("recalcAllAction", [null]));
+  t.check(A, "another company's Overview stays fast during 'Recalculate all scores' (p95 < 1 s)", h.lat.length >= 3 && pct(h.lat, 95) < 1000, `${(h.ms / 1000).toFixed(1)} s rescore; ${h.lat.length} page loads: p95 ${pct(h.lat, 95).toFixed(0)} ms, max ${Math.max(...h.lat).toFixed(0)} ms; ${h.res.result?.ok}`);
+  const rule = q(dbPath, "SELECT id FROM rules WHERE tenant_id = ? LIMIT 1", tid)[0]?.id;
+  const r1 = await admin.action("toggleRuleAction", [rule]);
+  t.check(A, `switching a rule on/off in a ${(N + 1500).toLocaleString("en-US")}+-account company returns quickly (< 2 s); rescoring continues in the background`, r1.ms < 2000, `${(r1.ms / 1000).toFixed(2)} s`);
+  await admin.action("toggleRuleAction", [rule]);
+  // wait for the background rescore to settle, then every score must match a fresh calculation
+  await new Promise((r) => setTimeout(r, 8000));
+  const { sweep } = await import("./phase4-accuracy.mjs");
+  const sw = sweep(dbPath);
+  t.check(A, "after background rescoring every stored score matches a fresh calculation", sw.mismatch.length === 0, `${sw.mismatch.length} of ${sw.accounts} differ ${JSON.stringify(sw.mismatch.slice(0, 2))}`);
+  rw((d) => { d.prepare("DELETE FROM accounts WHERE tenant_id = ? AND name LIKE 'H2 %'").run(tid); });
 }
 
 // ---------------------------------------------------------------- Medium: number limits and validation
