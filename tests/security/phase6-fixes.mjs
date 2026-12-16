@@ -10,7 +10,70 @@ export async function phase6(base, dbPath, S) {
   const rw = (fn) => { const d = new Database(dbPath); try { return fn(d); } finally { d.close(); } };
   await c1Passwords(t, base, dbPath, V, rw);
   await c2SignIn(t, base, dbPath, S, rw);
+  await mfaSuperAdmin(t, base, dbPath, S, rw);
   return t.save();
+}
+
+// ---------------------------------------------------------------- Super Admin multi-factor sign-in
+async function mfaSuperAdmin(t, base, dbPath, S, rw) {
+  const A = "MFA";
+  const L = await import("./lib.mjs");
+  rw((d) => d.prepare("DELETE FROM login_attempts").run());
+  const pw = L.PASSWORDS.get(SA_EMAIL);
+  const secret = L.MFA_SECRETS.get(SA_EMAIL);
+  const row = q(dbPath, "SELECT mfa_enabled e, mfa_secret s FROM users WHERE is_super_admin = 1")[0];
+  t.check(A, "the Super Admin had to set up an authenticator app at first sign-in (enrolled)", row.e === 1 && !!row.s && row.s === secret);
+  const raw = await new Client(base).action("loginAction", [null, fd({ email: SA_EMAIL, password: pw })], { page: "/login" });
+  t.check(A, "the right Super Admin password alone only leads to the code step", raw.result?.redirectTo === "/mfa", JSON.stringify(raw.result));
+  const ck = raw.setCookie.map((x) => x.split(";")[0]).find((x) => x.startsWith("retentia_session="));
+  const half = new Client(base, `${ck}; retentia_signed_in=1`);
+  let g = await half.get("/platform");
+  t.check(A, "without the code, the Platform Console redirects to the code step", g.status >= 300 && g.status < 400 && /\/mfa/.test(g.location ?? ""), `HTTP ${g.status} -> ${g.location}`);
+  const before = q(dbPath, "SELECT COUNT(*) n FROM tenants")[0].n;
+  await half.action("createTenantAction", [null, fd({ name: "No Code Co", admin_name: "x", admin_email: "x@nocode.demo" })], { page: "/platform" });
+  t.check(A, "without the code, platform actions do nothing", q(dbPath, "SELECT COUNT(*) n FROM tenants")[0].n === before);
+  for (const tn of [S.victim.tenantId]) {
+    const r = await half.action("inspectTenantAction", [tn], { page: "/platform" });
+    t.check(A, "without the code, 'inspect workspace' is refused", !/\/w/.test(r.redirect ?? "") && (await half.get("/w")).status !== 200, `redirect ${r.redirect}`);
+  }
+  g = await half.get("/mfa");
+  t.check(A, "once set up, the key is never shown again", g.status === 200 && !/data-mfa-secret/.test(g.text) && !g.text.includes(secret), `HTTP ${g.status}`);
+  const code = (c) => half.action("verifyMfaAction", [null, fd({ code: c })], { page: "/mfa" });
+  let r = await code("000000");
+  t.check(A, "a wrong code is refused", /not valid/.test(r.result?.error ?? ""), JSON.stringify(r.result));
+  const usedStep = Math.floor(Date.now() / 30000) - 0;
+  const prevUsed = q(dbPath, "SELECT mfa_last_step s FROM users WHERE is_super_admin = 1")[0].s;
+  r = await code(L.totp(secret, prevUsed * 30000 + 1000).code);
+  t.check(A, "a code that was already used cannot be used again (replay)", /not valid/.test(r.result?.error ?? ""), JSON.stringify(r.result));
+  const lastUsed = q(dbPath, "SELECT mfa_last_step s FROM users WHERE is_super_admin = 1")[0].s;
+  { const w = lastUsed * 30000 - Date.now() + 200; if (w > 0) await new Promise((res) => setTimeout(res, w)); } // next unused code must be within one window
+  const good = L.totp(secret, Date.now(), lastUsed);
+  r = await code(good.code);
+  t.check(A, "the current code from the app completes sign-in", r.result?.redirectTo === "/platform" && (await half.get("/platform")).status === 200, JSON.stringify(r.result));
+  L.MFA_USED.set(SA_EMAIL, good.step);
+
+  // brute force on codes: 5 wrong codes lock the account and end the half-signed-in session
+  rw((d) => d.prepare("DELETE FROM login_attempts").run());
+  const raw2 = await new Client(base).action("loginAction", [null, fd({ email: SA_EMAIL, password: pw })], { page: "/login" });
+  const half2 = new Client(base, `${raw2.setCookie.map((x) => x.split(";")[0]).find((x) => x.startsWith("retentia_session="))}; retentia_signed_in=1`);
+  let last;
+  for (let i = 0; i < 5; i++) last = await half2.action("verifyMfaAction", [null, fd({ code: String(111111 + i) })], { page: "/mfa" });
+  t.check(A, "5 wrong codes lock Super Admin sign-in for 15 minutes", /paused for 15 minutes/.test(last.result?.error ?? ""), JSON.stringify(last.result));
+  t.check(A, "...and end that half-finished session", (await half2.get("/mfa")).status !== 200);
+  rw((d) => d.prepare("DELETE FROM login_attempts").run());
+
+  const audit = q(dbPath, "SELECT action FROM audit_log WHERE actor_email = ? AND action LIKE 'auth.mfa.%'", SA_EMAIL).map((x) => x.action);
+  t.check(A, "set-up, good and bad codes are all in the Platform Audit Log", ["auth.mfa.enrolled", "auth.mfa.success", "auth.mfa.failure"].every((a) => audit.includes(a)), [...new Set(audit)].join(", "));
+  const adm = await new Client(base).action("loginAction", [null, fd({ email: S.victim.emails.csm1, password: L.PASSWORDS.get(S.victim.emails.csm1) ?? PW })], { page: "/login" });
+  t.check(A, "company users are not asked for a code (Super Admin only, as requested)", adm.result?.redirectTo === "/w", JSON.stringify(adm.result));
+
+  // recovery from a lost phone: server-console script, on a copy of this database
+  const copy = freshDbPath("mfa-reset");
+  { const d = new Database(dbPath); await d.backup(copy); d.close(); }
+  const { execFileSync } = await import("node:child_process");
+  const out = execFileSync(process.execPath, [path.join(APP, "scripts", "reset-superadmin-mfa.mjs")], { cwd: APP, env: { ...process.env, RETENTIA_DB_PATH: copy }, encoding: "utf8" });
+  const after = q(copy, "SELECT mfa_enabled e, mfa_secret s FROM users WHERE is_super_admin = 1")[0];
+  t.check(A, "a lost authenticator can be reset only from the server console (scripts/reset-superadmin-mfa.mjs)", after.e === 0 && after.s === null, out.trim());
 }
 
 // ---------------------------------------------------------------- C2: rate limit, lockout, sign-in audit log

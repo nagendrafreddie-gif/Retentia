@@ -17,7 +17,8 @@ Start over with an empty database: `npm run db:reset` (deletes `data/retentia.db
 
 **Seeded Platform Super Admin**: `superadmin@platform.io`. There is no built-in password: set `SUPERADMIN_PASSWORD`
 before `db:init` (or before the first start), otherwise a one-time password is generated and printed once in the console.
-At first sign-in the Super Admin must choose a new password and set up an authenticator app (multi-factor sign-in).
+At first sign-in the Super Admin must choose a new password and set up an authenticator app (multi-factor sign-in);
+after that every Super Admin sign-in asks for the 6-digit code. Lost phone: run `node scripts/reset-superadmin-mfa.mjs` on the server.
 Every other new account, and every admin password reset, also has to choose its own password at first sign-in.
 Change the email and the platform brand name/domain in **Platform Settings** after first login.
 

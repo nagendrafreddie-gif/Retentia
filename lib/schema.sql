@@ -62,7 +62,11 @@ CREATE TABLE IF NOT EXISTS users (
   country TEXT,
   avatar_url TEXT,
   -- 1 = must choose a new password at next sign-in (new accounts, admin resets, published defaults)
-  must_change_password INTEGER NOT NULL DEFAULT 0
+  must_change_password INTEGER NOT NULL DEFAULT 0,
+  -- authenticator-app (TOTP) sign-in, required for the Super Admin
+  mfa_secret TEXT,
+  mfa_enabled INTEGER NOT NULL DEFAULT 0,
+  mfa_last_step INTEGER
 );
 CREATE INDEX IF NOT EXISTS idx_users_tenant ON users(tenant_id);
 CREATE INDEX IF NOT EXISTS idx_users_reports_to ON users(reports_to);

@@ -2,9 +2,10 @@
 import { redirect } from "next/navigation";
 import { db } from "@/lib/db";
 import {
-  createSession, destroySession, getCtx, getPendingSession, hashPassword, isPublishedPassword, requireCtx, setImpersonation,
-  setSessionStage, STAGE_PATH, verifyPassword,
+  createSession, destroySession, getCtx, getPendingSession, hashPassword, invalidateSessionToken, isPublishedPassword, requireCtx,
+  setImpersonation, setSessionStage, STAGE_PATH, verifyPassword,
 } from "@/lib/auth";
+import { verifyTotp } from "@/lib/totp";
 import { audit } from "@/lib/audit";
 import { auditLogin, clientInfo, LOGIN_LIMITS, lockedMinutes, recordFailure, recordSuccess } from "@/lib/login-guard";
 import { passwordPolicyError } from "@/lib/password-policy";
@@ -65,6 +66,11 @@ export async function loginAction(_: LoginResult, fd: FormData): Promise<LoginRe
     await createSession(user.id, "password");
     return { redirectTo: STAGE_PATH.password };
   }
+  if (user.is_super_admin) {
+    // the Super Admin always needs a code from their authenticator app as well
+    await createSession(user.id, "mfa");
+    return { redirectTo: STAGE_PATH.mfa };
+  }
   await createSession(user.id);
   return { redirectTo: homeFor(user) };
 }
@@ -89,12 +95,46 @@ export async function setNewPasswordAction(_: StepResult, fd: FormData): Promise
   if (verifyPassword(pending.user, next)) return { error: "Choose a password different from the one you were given." };
   db().prepare("UPDATE users SET password_hash = ?, must_change_password = 0 WHERE id = ?").run(hashPassword(next), pending.user.id);
   db().prepare("DELETE FROM sessions WHERE user_id = ? AND token != ?").run(pending.user.id, pending.token);
-  setSessionStage(pending.token, null);
   const u = pending.user;
+  setSessionStage(pending.token, u.is_super_admin ? "mfa" : null);
   db().prepare(
     `INSERT INTO audit_log (scope, tenant_id, actor_id, actor_email, action, details) VALUES (?, ?, ?, ?, 'user.password.set_first', 'Chose own password at sign-in')`
   ).run(u.is_super_admin ? "platform" : "company", u.tenant_id, u.id, u.email);
-  return { ok: "Password set.", redirectTo: homeFor(u) };
+  return { ok: "Password set.", redirectTo: u.is_super_admin ? STAGE_PATH.mfa : homeFor(u) };
+}
+
+/**
+ * Super Admin second step: a 6-digit code from an authenticator app. The first time, the code
+ * confirms the app was set up with the secret shown on /mfa. Wrong codes count towards the same
+ * lockout as wrong passwords, and a code cannot be used twice.
+ */
+export async function verifyMfaAction(_: StepResult, fd: FormData): Promise<StepResult> {
+  const pending = await getPendingSession("mfa");
+  if (!pending) return { error: "Your sign-in has expired. Please sign in again.", redirectTo: "/login" };
+  const info = await clientInfo();
+  const u = db().prepare("SELECT * FROM users WHERE id = ?").get(pending.user.id) as User;
+  const email = u.email.toLowerCase();
+  const wait = lockedMinutes(email, info.ip);
+  if (wait) return { error: lockMessage(wait) };
+  if (!u.mfa_secret) return { error: "Open the setup page again to get your key.", redirectTo: STAGE_PATH.mfa };
+  const step = verifyTotp(u.mfa_secret, String(fd.get("code") || ""), u.mfa_last_step ?? null);
+  if (step == null) {
+    const nowLocked = recordFailure(email, info.ip);
+    auditLogin("auth.mfa.failure", info, email, u, "wrong or reused code");
+    if (nowLocked) {
+      invalidateSessionToken(pending.token);
+      auditLogin("auth.login.locked", info, email, u, `locked for ${LOGIN_LIMITS.lockMinutes} minutes after wrong codes`);
+      return { error: lockMessage(LOGIN_LIMITS.lockMinutes), redirectTo: "/login" };
+    }
+    return { error: "That code is not valid. Enter the current 6-digit code from your authenticator app." };
+  }
+  const enrolling = !u.mfa_enabled;
+  db().prepare("UPDATE users SET mfa_enabled = 1, mfa_last_step = ? WHERE id = ?").run(step, u.id);
+  recordSuccess(email);
+  setSessionStage(pending.token, null);
+  if (enrolling) auditLogin("auth.mfa.enrolled", info, email, u);
+  auditLogin("auth.mfa.success", info, email, u);
+  return { ok: "Verified.", redirectTo: homeFor(u) };
 }
 
 export async function logoutAction() {

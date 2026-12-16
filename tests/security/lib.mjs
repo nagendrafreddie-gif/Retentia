@@ -114,7 +114,7 @@ export class Client {
     const me = new Client(base, `${sc}; retentia_signed_in=1`, email);
     let next = r.result?.redirectTo;
     if (next === "/set-password") {
-      const fresh = `Audit@${Date.now().toString(36)}x${(++pwCounter).toString(36)}`;
+      const fresh = `Audit@${Date.now()}x${++pwCounter}`;
       const s = await me.action("setNewPasswordAction", [null, fd({ next: fresh, confirm: fresh })], { page: "/set-password" });
       if (!s.result?.redirectTo) throw new Error(`set-password failed for ${email}: ${JSON.stringify(s.result)}`);
       PASSWORDS.set(key, fresh);
@@ -136,12 +136,16 @@ async function completeMfa(me, key) {
     if (!secret) throw new Error(`no MFA enrolment secret shown for ${key}`);
     MFA_SECRETS.set(key, secret);
   }
-  const code = totp(MFA_SECRETS.get(key), Date.now(), MFA_USED.get(key));
+  // each code works once and the server allows at most one 30-second window ahead: wait if we ran out
+  const used = MFA_USED.get(key) ?? -1;
+  const wait = (used + 1 - 1) * 30000 - Date.now() + 200; // when step used+1 is no more than one window ahead
+  if (wait > 0) await new Promise((r) => setTimeout(r, wait));
+  const code = totp(MFA_SECRETS.get(key), Date.now(), used);
   const r = await me.action("verifyMfaAction", [null, fd({ code: code.code })], { page: "/mfa" });
   if (!r.result?.redirectTo) throw new Error(`MFA failed for ${key}: ${JSON.stringify(r.result)}`);
   MFA_USED.set(key, code.step);
 }
-const MFA_USED = new Map();
+export const MFA_USED = new Map();
 
 /** RFC 6238 TOTP (SHA-1, 30 s, 6 digits). A code is accepted once, so after `usedStep` use the next window. */
 export function totp(secretB32, now = Date.now(), usedStep = -1) {

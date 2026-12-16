@@ -13,6 +13,7 @@ export interface Tenant {
 export interface User {
   id: number; tenant_id: number | null; email: string; name: string; password_hash: string;
   must_change_password?: number;
+  mfa_secret?: string | null; mfa_enabled?: number; mfa_last_step?: number | null;
   is_super_admin: number; is_company_admin: number; role_id: number | null; bu_id: number | null;
   reports_to: number | null; status: "active" | "disabled"; created_at: string;
   designation: string | null; joining_date: string | null; date_of_birth: string | null;
