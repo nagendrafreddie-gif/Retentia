@@ -78,12 +78,13 @@ export async function phase3(base, dbPath, S) {
   t.finding("Brute force", "repeated wrong passwords are throttled or the account is locked", !after.result?.redirectTo || took > 100 * 500, `100 wrong guesses answered in ${(took / 1000).toFixed(1)} s (${(took / 100).toFixed(0)} ms each, one client), then the right password still signed in immediately; ~${Math.round(86400000 / (took / 100)).toLocaleString("en-US")} guesses/day from one machine`);
   const auditLogins = q(dbPath, "SELECT COUNT(*) n FROM audit_log WHERE action LIKE '%login%' OR action LIKE '%sign%'")[0].n;
   t.finding("Brute force", "failed and successful sign-ins are recorded somewhere an admin can see", auditLogins > 0, `${auditLogins} sign-in entries in the audit log after 100+ attempts`);
-  const time = async (email) => { const s = performance.now(); await anon.action("loginAction", [null, fd({ email, password: "Wrong@123x" })], { page: "/login" }); return performance.now() - s; };
+  const clearLocks = () => { const d = rw(); d.prepare("DELETE FROM login_attempts").run(); d.close(); }; // test reset: lift the locks the brute-force test caused
+  clearLocks();
+  const time = async (email) => { clearLocks(); const s = performance.now(); await anon.action("loginAction", [null, fd({ email, password: "Wrong@123x" })], { page: "/login" }); return performance.now() - s; };
   let ex = 0, nx = 0;
   for (let i = 0; i < 10; i++) { ex += await time(V.emails.admin); nx += await time(`nobody${i}@brightwave.demo`); }
   t.finding("Brute force", "response time does not reveal whether an e-mail has an account", Math.abs(ex - nx) / 10 < 15, `registered e-mail ${(ex / 10).toFixed(0)} ms vs unknown ${(nx / 10).toFixed(0)} ms (bcrypt only runs for real users)`);
-  const disabledMsg = q(dbPath, "SELECT 1")[0];
-  void disabledMsg;
+  clearLocks();
 
   // ---------------------------------------------------------------- CSRF & headers
   r = await new Client(base, admin.cookie).action("recalcAllAction", [null], { origin: "https://evil.example" });
@@ -176,10 +177,13 @@ export async function phase3(base, dbPath, S) {
   // ---------------------------------------------------------------- secrets in code
   const roots = ["app", "lib", "components", "scripts", "docs/tools", "docs/samples", "proxy.ts", "next.config.ts", "package.json"].map((x) => path.join(APP, x));
   const hits = [];
+  // not secrets: URL paths ("/set-password"), SQL column types, a random value built at run time ("Init-" + randomBytes),
+  // and a required environment variable whose only fallback is an error message
+  const notASecret = (l) => /(password|passwd|pwd)\w*\s*[:=]\s*["'`](\/|INTEGER|TEXT)/i.test(l) || /["'`][^"'`]{2,10}["'`]\s*\+\s*crypto\.randomBytes/.test(l) || /\?\?\s*\(\(\)\s*=>\s*\{\s*throw new Error\(/.test(l); // "...?? throw: set it in the environment"
   const walk = (p) => { if (!fs.existsSync(p)) return; const st = fs.statSync(p); if (st.isDirectory()) { for (const f of fs.readdirSync(p)) if (f !== "node_modules") walk(path.join(p, f)); } else if (/\.(m?[jt]sx?|cjs|json|sql|env|ps1)$/.test(p)) {
     const lines = fs.readFileSync(p, "utf8").split("\n");
     lines.forEach((l, i) => { if (/(sk-[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16}|ghp_[A-Za-z0-9]{30,}|-----BEGIN [A-Z ]*PRIVATE KEY|xox[bp]-|AIza[0-9A-Za-z_-]{30,})/.test(l)) hits.push(`${path.relative(APP, p)}:${i + 1} API-key-like string`);
-      else if (/(password|passwd|pwd)\s*[:=]\s*["'`][^"'`]{6,}["'`]|PASSWORD\s*=\s*.*["'`][^"'`]{6,}["'`]|"[A-Z][a-z]+@20\d\d[a-z]?"/.test(l) && !/placeholder|label|policy|type=|Password must|PUBLISHED_PASSWORDS/i.test(l)) hits.push(`${path.relative(APP, p)}:${i + 1} ${l.trim().slice(0, 110)}`); });
+      else if (/(password|passwd|pwd)\s*[:=]\s*["'`][^"'`]{6,}["'`]|PASSWORD\s*=\s*.*["'`][^"'`]{6,}["'`]|"[A-Z][a-z]+@20\d\d[a-z]?"/.test(l) && !/placeholder|label|policy|type=|Password must|PUBLISHED_PASSWORDS/i.test(l) && !notASecret(l)) hits.push(`${path.relative(APP, p)}:${i + 1} ${l.trim().slice(0, 110)}`); });
   } };
   roots.forEach(walk);
   const envFiles = fs.readdirSync(APP).filter((f) => f.startsWith(".env"));

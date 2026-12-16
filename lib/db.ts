@@ -18,7 +18,7 @@ export const DEFAULT_SUPERADMIN_EMAIL = "superadmin@platform.io";
 export const PUBLISHED_PASSWORDS = ["ChangeMe@2026", "Demo@2026"];
 
 /** bump when migrate() gains steps, so a hot-reloaded dev server re-runs it on its cached handle */
-const MIGRATION_VERSION = 5;
+const MIGRATION_VERSION = 6;
 
 type G = typeof globalThis & { __retentiaDb?: Database.Database; __retentiaMigratedV?: number };
 
@@ -104,6 +104,7 @@ function migrate(db: Database.Database) {
   addColumns(db, "users", { must_change_password: "INTEGER NOT NULL DEFAULT 0" });
   addColumns(db, "sessions", { stage: "TEXT" });
   db.exec("CREATE TABLE IF NOT EXISTS app_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)");
+  db.exec("CREATE TABLE IF NOT EXISTS login_attempts (key TEXT PRIMARY KEY, fails INTEGER NOT NULL, window_start TEXT NOT NULL, locked_until TEXT)");
   rotatePublishedPasswords(db);
 }
 

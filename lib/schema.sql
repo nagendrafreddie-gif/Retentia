@@ -77,6 +77,14 @@ CREATE TABLE IF NOT EXISTS sessions (
   stage TEXT
 );
 
+-- failed sign-in counters and temporary locks, keyed 'email:<address>' or 'ip:<address>'
+CREATE TABLE IF NOT EXISTS login_attempts (
+  key TEXT PRIMARY KEY,
+  fails INTEGER NOT NULL,
+  window_start TEXT NOT NULL,
+  locked_until TEXT
+);
+
 -- one-off maintenance steps that have already run on this database
 CREATE TABLE IF NOT EXISTS app_meta (
   key TEXT PRIMARY KEY,

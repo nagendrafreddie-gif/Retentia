@@ -6,12 +6,18 @@ import {
   setSessionStage, STAGE_PATH, verifyPassword,
 } from "@/lib/auth";
 import { audit } from "@/lib/audit";
+import { auditLogin, clientInfo, LOGIN_LIMITS, lockedMinutes, recordFailure, recordSuccess } from "@/lib/login-guard";
 import { passwordPolicyError } from "@/lib/password-policy";
 import type { ActionResult, Tenant, User } from "@/lib/types";
 
 export type LoginResult = { error?: string; redirectTo?: string } | null;
 
 const INVALID_LOGIN = "Invalid email or password. Please try again.";
+const lockMessage = (min: number) =>
+  `Too many failed sign-in attempts. For your security, sign-in is paused for ${min} minute${min === 1 ? "" : "s"}. Try again later or ask your company admin.`;
+/** bcrypt hash of a random throw-away value, compared against for unknown e-mails (equal timing) */
+const DUMMY_HASH = "$2b$10$cJWIx6ioEFzHFPzjtoy/IeimV86ea4w8FFCF3Csd1MkovuQwsS3ri";
+const lookupUser = (email: string) => db().prepare("SELECT * FROM users WHERE lower(email) = ?").get(email) as User | undefined;
 
 /**
  * Returns the destination instead of calling redirect(): the login form performs a hard
@@ -19,16 +25,41 @@ const INVALID_LOGIN = "Invalid email or password. Please try again.";
  * can never be left on "Signing in…" by a stalled client-side transition.
  */
 export async function loginAction(_: LoginResult, fd: FormData): Promise<LoginResult> {
-  const email = String(fd.get("email") || "").trim().toLowerCase();
-  const password = String(fd.get("password") || "");
+  const email = String(fd.get("email") || "").trim().toLowerCase().slice(0, 254);
+  const password = String(fd.get("password") || "").slice(0, 200);
   if (!email || !password) return { error: INVALID_LOGIN };
-  const user = db().prepare("SELECT * FROM users WHERE lower(email) = ?").get(email) as User | undefined;
-  if (!user || !verifyPassword(user, password)) return { error: INVALID_LOGIN };
-  if (user.status !== "active") return { error: "This user is disabled. Contact your company admin." };
+  const info = await clientInfo();
+  // locked e-mail or IP: refuse before looking at the password, the same way for real and unknown e-mails
+  const wait = lockedMinutes(email, info.ip);
+  if (wait) {
+    auditLogin("auth.login.locked", info, email, lookupUser(email), "attempt while locked");
+    return { error: lockMessage(wait) };
+  }
+  const user = lookupUser(email);
+  // unknown e-mail: still run one bcrypt comparison so the response time does not reveal who has an account
+  const ok = user ? verifyPassword(user, password) : (verifyPassword({ password_hash: DUMMY_HASH } as User, password), false);
+  if (!user || !ok) {
+    const nowLocked = recordFailure(email, info.ip);
+    auditLogin("auth.login.failure", info, email, user, user ? "wrong password" : "unknown e-mail");
+    if (nowLocked) {
+      auditLogin("auth.login.locked", info, email, user, `locked for ${LOGIN_LIMITS.lockMinutes} minutes`);
+      return { error: lockMessage(LOGIN_LIMITS.lockMinutes) };
+    }
+    return { error: INVALID_LOGIN };
+  }
+  if (user.status !== "active") {
+    auditLogin("auth.login.failure", info, email, user, "user disabled");
+    return { error: "This user is disabled. Contact your company admin." };
+  }
   if (user.tenant_id) {
     const t = db().prepare("SELECT status FROM tenants WHERE id = ?").get(user.tenant_id) as Pick<Tenant, "status"> | undefined;
-    if (!t || t.status !== "active") return { error: "Your company workspace is suspended. Contact the platform owner." };
+    if (!t || t.status !== "active") {
+      auditLogin("auth.login.failure", info, email, user, "company suspended");
+      return { error: "Your company workspace is suspended. Contact the platform owner." };
+    }
   }
+  recordSuccess(email);
+  auditLogin("auth.login.success", info, email, user);
   if (user.must_change_password) {
     // new account, admin reset or a published password: nothing else works until they pick their own
     await createSession(user.id, "password");

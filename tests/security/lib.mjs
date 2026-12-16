@@ -84,7 +84,7 @@ export class Client {
   async action(name, args, opts = {}) {
     const a = actions()[name];
     if (!a) throw new Error("unknown server action " + name);
-    const headers = { "Next-Action": a.id, Accept: "text/x-component", Origin: opts.origin ?? this.base };
+    const headers = { "Next-Action": a.id, Accept: "text/x-component", Origin: opts.origin ?? this.base, ...(opts.headers ?? {}) };
     if (this.cookie) headers.Cookie = this.cookie;
     const t0 = performance.now();
     const res = await fetch(this.base + (opts.page ?? a.page), { method: "POST", headers, body: Client.encode(args), redirect: "manual" });
