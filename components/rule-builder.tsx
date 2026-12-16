@@ -109,8 +109,8 @@ export function RuleEditor({
   return (
     <div className="space-y-3">
       <div className="grid gap-3 md:grid-cols-6">
-        <div className="md:col-span-3"><label className="label">Rule name</label><input className="input" value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Renewal at risk" /></div>
-        <div><label className="label">Points (− deduct / + add)</label><input type="number" className="input" value={points} onChange={(e) => setPoints(e.target.value)} /></div>
+        <div className="md:col-span-3"><label className="label">Rule name</label><input className="input" required value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Renewal at risk" /></div>
+        <div><label className="label">Points (− deduct / + add)</label><input type="number" className="input" required value={points} onChange={(e) => setPoints(e.target.value)} /></div>
         <div><label className="label">Flag</label>
           <select className="input" value={flag} onChange={(e) => setFlag(e.target.value as typeof flag)}><option value="none">No flag</option><option value="yellow">Flag Amber</option><option value="red">Flag Red</option></select></div>
         <div className="flex items-end pb-2"><label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={active} onChange={(e) => setActive(e.target.checked)} /> Active</label></div>

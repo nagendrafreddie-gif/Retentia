@@ -45,10 +45,10 @@ export default async function TenantDetail({ params }: { params: Promise<{ id: s
       <div className="card">
         <h2 className="h2 mb-3">Company profile &amp; plan</h2>
         <ActionForm action={updateTenantAction.bind(null, id)} className="grid grid-cols-1 gap-3 md:grid-cols-4">
-          <div className="md:col-span-2"><label className="label">Company name</label><input name="name" defaultValue={t.name} className="input" /></div>
+          <div className="md:col-span-2"><label className="label">Company name</label><input name="name" defaultValue={t.name} className="input" required /></div>
           <div><label className="label">Plan tier</label>
             <select name="plan_tier" defaultValue={t.plan_tier} className="input">{plans.map((p) => <option key={p}>{p}</option>)}</select></div>
-          <div><label className="label">Seat limit (used: {seatsUsed})</label><input name="seat_limit" type="number" min={1} defaultValue={t.seat_limit} className="input" /></div>
+          <div><label className="label">Seat limit (used: {seatsUsed})</label><input name="seat_limit" type="number" min={1} defaultValue={t.seat_limit} className="input" required /></div>
           <div className="md:col-span-4"><Submit>Save</Submit></div>
         </ActionForm>
       </div>

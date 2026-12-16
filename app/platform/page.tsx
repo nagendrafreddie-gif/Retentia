@@ -26,7 +26,7 @@ export default function PlatformHome() {
           <div className="md:col-span-2"><label className="label">Company name</label><input name="name" required className="input" /></div>
           <div><label className="label">Plan tier</label>
             <select name="plan_tier" className="input">{PLAN_TIERS.map((p) => <option key={p}>{p}</option>)}</select></div>
-          <div><label className="label">Seat limit</label><input name="seat_limit" type="number" min={1} defaultValue={10} className="input" /></div>
+          <div><label className="label">Seat limit</label><input name="seat_limit" type="number" min={1} defaultValue={10} className="input" required /></div>
           <div className="md:col-span-2" />
           <div className="md:col-span-2"><label className="label">Company Admin name</label><input name="admin_name" required className="input" /></div>
           <div className="md:col-span-2"><label className="label">Company Admin email</label><input name="admin_email" type="email" required className="input" /></div>

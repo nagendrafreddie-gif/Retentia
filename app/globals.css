@@ -14,6 +14,15 @@
 @utility link { @apply text-indigo-600 hover:underline; }
 @utility print-only { @apply hidden; }
 
+/* OBS-0006: a red * after the label of every field the form requires (driven by the input's `required`) */
+.label:has(+ :is(input, select, textarea):required)::after,
+.label:has(+ * :is(input, select, textarea):required)::after,
+label:has(+ :is(input, select, textarea):required)::after {
+  content: " *";
+  color: #e11d48;
+  font-weight: 600;
+}
+
 /* Dashboard "Export to PDF": the browser's print-to-PDF with app chrome removed */
 @media print {
   @page { size: A4 landscape; margin: 12mm; }

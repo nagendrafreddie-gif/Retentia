@@ -49,8 +49,8 @@ export default async function UserDetail({ params }: { params: Promise<{ id: str
       <div className="card">
         <h2 className="h2 mb-3">Profile &amp; reporting line</h2>
         <ActionForm action={updateUserAction.bind(null, id)} className="grid gap-3 md:grid-cols-3">
-          <div><label className="label">Name</label><input name="name" defaultValue={u.name} className="input" /></div>
-          <div><label className="label">Email</label><input name="email" type="email" defaultValue={u.email} className="input" /></div>
+          <div><label className="label">Name</label><input name="name" defaultValue={u.name} className="input" required /></div>
+          <div><label className="label">Email</label><input name="email" type="email" defaultValue={u.email} className="input" required /></div>
           <div><label className="label">Role</label><select name="role_id" defaultValue={u.role_id ?? ""} className="input"><option value="">—</option>{roles.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}</select></div>
           <div><label className="label">Primary Business Unit</label><select name="bu_id" defaultValue={u.bu_id ?? ""} className="input"><option value="">—</option>{bus.map((b) => <option key={b.id} value={b.id}>{b.label}</option>)}</select></div>
           <div><label className="label">Designation</label><input name="designation" defaultValue={u.designation ?? ""} maxLength={100} className="input" /></div>

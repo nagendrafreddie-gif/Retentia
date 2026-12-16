@@ -28,7 +28,7 @@ function RolesSection({ rows }: { rows: { id: number; name: string; n: number }[
             <tr key={r.id}>
               <td>
                 <ActionForm action={renameLookupAction.bind(null, "roles", r.id)} className="flex gap-2">
-                  <input name="name" defaultValue={r.name} className="input" />
+                  <input name="name" defaultValue={r.name} className="input" required aria-label="Role name" />
                   <Submit className="btn-ghost">Rename</Submit>
                 </ActionForm>
               </td>

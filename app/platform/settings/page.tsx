@@ -16,7 +16,7 @@ export default async function PlatformSettings() {
         <ActionForm action={updatePlatformSettingsAction} className="grid gap-3 md:grid-cols-2">
           <div><label className="label">Platform brand name</label><input name="brand_name" defaultValue={s.brand_name} className="input" required /></div>
           <div><label className="label">Platform domain</label><input name="brand_domain" defaultValue={s.brand_domain} className="input" required /></div>
-          <div><label className="label">Super Admin name</label><input name="name" defaultValue={ctx.user.name} className="input" /></div>
+          <div><label className="label">Super Admin name</label><input name="name" defaultValue={ctx.user.name} className="input" required /></div>
           <div><label className="label">Super Admin login email</label><input name="email" type="email" defaultValue={ctx.user.email} className="input" required /></div>
           <div className="md:col-span-2"><Submit>Save settings</Submit></div>
         </ActionForm>
