@@ -9,6 +9,8 @@
     "typecheck": "tsc --noEmit",
     "db:init": "node scripts/init-db.mjs",
     "db:reset": "node scripts/init-db.mjs --reset",
+    "db:backup": "node scripts/backup.mjs",
+    "db:restore-test": "node scripts/restore-test.mjs",
     "demo:seed": "node scripts/seed-demo.mjs",
     "demo:video": "node scripts/make-demo-video.mjs",
     "demo:video:v2": "node scripts/make-demo-video-v2.mjs",

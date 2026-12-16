@@ -20,7 +20,71 @@ export async function phase6(base, dbPath, S) {
   await mediumDuplicates(t, base, dbPath, S, rw);
   await mediumNumbers(t, base, dbPath, S, rw);
   await h2Responsive(t, base, dbPath, S, rw);
+  await h1Backups(t, base, dbPath, S, rw);
   return t.save();
+}
+
+// ---------------------------------------------------------------- H1: backups that are proven restorable
+async function h1Backups(t, base, dbPath, S, rw) {
+  const A = "H1 backups";
+  const { execFileSync, spawnSync } = await import("node:child_process");
+  const L = await import("./lib.mjs");
+  const dataDir = path.dirname(dbPath);
+  const outDir = path.join(L.WORK, "backups-test"), offsite = path.join(L.WORK, "offsite-test");
+  fs.rmSync(outDir, { recursive: true, force: true }); fs.rmSync(offsite, { recursive: true, force: true });
+  // an uploaded file that must be in the backup
+  fs.mkdirSync(path.join(dataDir, "uploads", "avatars"), { recursive: true });
+  fs.writeFileSync(path.join(dataDir, "uploads", "avatars", "h1-test.png"), Buffer.from("89504e470d0a1a0a", "hex"));
+  const env = { ...process.env, RETENTIA_DB_PATH: dbPath, RETENTIA_BACKUP_DIR: outDir, RETENTIA_BACKUP_COPY_TO: offsite, RETENTIA_BACKUP_KEEP: "3" };
+  const run = (script, args = [], e = env) => spawnSync(process.execPath, [path.join(APP, "scripts", script), ...args], { cwd: APP, env: e, encoding: "utf8" });
+
+  // back up while the app is busy importing for another company
+  const admin = await Client.login(base, S.attacker.emails.admin);
+  const busy = admin.action("importAccountsAction", [{ fileName: "busy.csv", blankClears: false, rows: Array.from({ length: 2000 }, (_, i) => ({ name: `H1 Busy ${i}`, metrics: {} })) }]);
+  await new Promise((r) => setTimeout(r, 300));
+  let r = run("backup.mjs");
+  await busy;
+  const dirs = () => (fs.existsSync(outDir) ? fs.readdirSync(outDir).filter((n) => n.startsWith("backup-")).sort() : []);
+  const first = dirs()[0];
+  t.check(A, "a backup taken while the app is busy completes and passes its integrity check", r.status === 0 && !!first && /OK backup-/.test(r.stdout), (r.stdout + r.stderr).trim().slice(0, 200));
+  const m = first ? JSON.parse(fs.readFileSync(path.join(outDir, first, "manifest.json"), "utf8")) : {};
+  t.check(A, "uploaded files are included and every file has a checksum in the manifest", !!m.files?.["uploads/avatars/h1-test.png"] && !!m.files?.["retentia.db"] && m.integrity === "ok");
+  t.check(A, "the backup folder name says the India time it was taken", /^backup-\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}-IST$/.test(first ?? ""), first);
+  t.check(A, "a second copy is written to the off-site folder when one is configured", fs.existsSync(path.join(offsite, first ?? "x", "retentia.db")));
+
+  r = run("restore-test.mjs");
+  t.check(A, "the restore test proves the newest backup restores (checksums, integrity, row counts)", r.status === 0 && /RESTORE TEST OK/.test(r.stdout), (r.stdout + r.stderr).trim().slice(0, 200));
+  // a damaged backup must be caught
+  const damaged = path.join(L.WORK, "damaged-backup");
+  fs.rmSync(damaged, { recursive: true, force: true }); fs.cpSync(path.join(outDir, first), damaged, { recursive: true });
+  const f = path.join(damaged, "retentia.db"); const buf = fs.readFileSync(f); buf[Math.floor(buf.length / 2)] ^= 0xff; fs.writeFileSync(f, buf);
+  r = run("restore-test.mjs", [damaged]);
+  t.check(A, "a damaged backup is reported as FAILED (exit code 1), not silently trusted", r.status === 1 && /FAILED/.test(r.stderr), r.stderr.trim().slice(0, 160));
+
+  // rotation keeps the newest 3
+  for (let i = 0; i < 3; i++) { await new Promise((res) => setTimeout(res, 1100)); run("backup.mjs"); }
+  t.check(A, "old backups are rotated: only the newest 3 kept (RETENTIA_BACKUP_KEEP)", dirs().length === 3 && !dirs().includes(first) && fs.readdirSync(offsite).filter((n) => n.startsWith("backup-")).length === 3, dirs().join(", "));
+
+  // full restore into a separate copy, then the app runs on it and people can sign in
+  const target = path.join(L.WORK, "restore-target", "retentia.db");
+  fs.rmSync(path.dirname(target), { recursive: true, force: true }); fs.mkdirSync(path.dirname(target), { recursive: true });
+  fs.writeFileSync(target, "not a database yet");
+  r = run("restore.mjs", [path.join(outDir, dirs().at(-1))], { ...env, RETENTIA_DB_PATH: target });
+  t.check(A, "restore without --yes is only a dry run", r.status === 0 && /Dry run/.test(r.stdout) && fs.readFileSync(target, "utf8") === "not a database yet");
+  fs.rmSync(target);
+  r = run("restore.mjs", [path.join(outDir, dirs().at(-1)), "--yes"], { ...env, RETENTIA_DB_PATH: target });
+  const srv = await startServer(target, Number(new URL(base).port) + 8);
+  try {
+    const c = await Client.login(srv.base, S.victim.emails.admin);
+    const page = await c.get("/w/accounts");
+    t.check(A, "the app starts on the restored database and a company admin can sign in and see accounts", r.status === 0 && page.status === 200, `restore exit ${r.status}; accounts page HTTP ${page.status}`);
+  } finally { await srv.stop(); }
+  const gitExe = fs.existsSync("C:/Program Files/Git/cmd/git.exe") ? "C:/Program Files/Git/cmd/git.exe" : "git";
+  const ignored = spawnSync(gitExe, ["check-ignore", "data/backups/backup-x/retentia.db", "data/uploads/avatars/a.png", "data/retentia.db"], { cwd: APP });
+  t.check(A, "backups, uploads and the database can never be committed to git", ignored.status === 0 && String(ignored.stdout).trim().split(/\r?\n/).length === 3, ignored.error?.message ?? `git check-ignore exit ${ignored.status} ${String(ignored.stderr).slice(0, 200)}`);
+  rw((d) => d.prepare("DELETE FROM accounts WHERE name LIKE 'H1 Busy %'").run());
+  fs.rmSync(path.join(dataDir, "uploads", "avatars", "h1-test.png"), { force: true });
+  void execFileSync;
 }
 
 // ---------------------------------------------------------------- H2: heavy work does not freeze other companies

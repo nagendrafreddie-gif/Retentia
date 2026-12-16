@@ -60,6 +60,15 @@ A condition on a metric with no value never fires. All thresholds are per-compan
 - **People leaders** (anyone with direct reports): see their subtree, create/edit account records, assign owners within their subtree.
 - **Individual contributors**: see own book + granted units/accounts; update metrics marked "CSM & Manager Updatable".
 
+## Backups and restore
+
+`npm run db:backup` writes `data/backups/backup-<India time>/` with a consistent copy of the database (safe while the app runs), the uploaded files and a manifest of checksums and row counts. It keeps the newest 30 (`RETENTIA_BACKUP_KEEP`).
+
+- **Off this machine:** set `RETENTIA_BACKUP_COPY_TO` to a OneDrive / Google Drive synced folder or a network share and every backup is copied there too. A backup only on the same disk does not survive a disk failure or theft.
+- **Prove it restores:** `npm run db:restore-test` checks the newest backup in a temporary folder (checksums, integrity, row counts) without touching the live data. It exits 1 if the backup is damaged.
+- **Restore:** stop the app, then `node scripts/restore.mjs data/backups/<folder> --yes`. It tests the backup first and keeps the current database as `data/pre-restore-<time>.db`.
+- **Schedule (Windows):** a daily task, for example `schtasks /Create /SC DAILY /ST 02:00 /TN "Retentia backup" /TR "cmd /c cd /d <app folder> && node scripts/backup.mjs && node scripts/restore-test.mjs"`. Check `data/backups/backup.log` for OK / FAILED lines.
+
 ## Project layout
 `app/` routes and server actions (`app/actions/*`), `lib/` DB, auth, scoping, scoring, digest, `components/` UI, `scripts/init-db.mjs`, `lib/schema.sql`.
 
