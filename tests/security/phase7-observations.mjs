@@ -1,7 +1,9 @@
 // PHASE 7: proof for each fix made from Nick's hands-on observation tracker (docs/observations).
 // One section per observation ID. Runs on the same scratch database and server as phases 1-4 and 6.
 import { createRequire } from "node:module";
-import { Client, SA_EMAIL, Suite } from "./lib.mjs";
+import path from "node:path";
+import { spawnSync } from "node:child_process";
+import { APP, Client, fd, MFA_SECRETS, MFA_USED, PASSWORDS, q, SA_EMAIL, Suite } from "./lib.mjs";
 
 const require = createRequire(import.meta.url);
 
@@ -26,6 +28,7 @@ export async function phase7(base, dbPath, S) {
   try {
     await obs0006Required(t, base, S, page);
     await obs0014AutoFilters(t, base, S, page);
+    await obs0001Recovery(t, base, dbPath); // last: it changes the Super Admin's password and authenticator
   } finally {
     await browser.close();
   }
@@ -136,4 +139,56 @@ async function obs0014AutoFilters(t, base, S, page) {
   await p.goto(base + "/w/admin/audit");
   await p.getByLabel("Search action, details or user").fill("user");
   t.check(A, "company audit: typing filters without a Search button", await waitUrl(p, /q=user/) && (await noApplyButton(p)), p.url());
+}
+
+// ---------------------------------------------------------------- OBS-0001: Super Admin recovery from the server console
+async function obs0001Recovery(t, base, dbPath) {
+  const A = "OBS-0001 Super Admin recovery";
+  const key = SA_EMAIL.toLowerCase();
+  const recover = (mode, ...extra) => spawnSync(process.execPath, [path.join(APP, "scripts", "recover-superadmin.mjs"), mode, ...extra],
+    { cwd: APP, env: { ...process.env, RETENTIA_DB_PATH: dbPath }, encoding: "utf8" });
+  const tryLogin = (password) => new Client(base).action("loginAction", [null, fd({ email: SA_EMAIL, password })], { page: "/login" });
+  const loginOk = (r) => r.setCookie.some((c) => c.startsWith("retentia_session="));
+
+  // lock the Super Admin out with five wrong passwords
+  const before = await Client.login(base, SA_EMAIL);
+  for (let i = 0; i < 5; i++) await tryLogin("Wrong-password-1!");
+  let r = await tryLogin(PASSWORDS.get(key));
+  t.check(A, "setup: after 5 wrong passwords the right one is refused (locked)", !loginOk(r) && /paused/i.test(JSON.stringify(r.result)), r.result);
+
+  // 1 unlock
+  let run = recover("unlock");
+  r = await tryLogin(PASSWORDS.get(key));
+  t.check(A, "unlock: lifts the lock at once and the normal password works again", run.status === 0 && loginOk(r), run.stdout.trim());
+  t.check(A, "unlock: signs the Super Admin out everywhere", (await before.get("/platform")).status !== 200);
+
+  // 2 forgotten password
+  run = recover("password");
+  const once = /One-time password:\s+(\S+)/.exec(run.stdout)?.[1];
+  const oldPw = PASSWORDS.get(key);
+  t.check(A, "password: prints a policy-compliant one-time password", run.status === 0 && /^Reset-.{8}7!$/.test(once ?? ""), once ? "printed" : run.stdout + run.stderr);
+  t.check(A, "password: the old password no longer works", !loginOk(await tryLogin(oldPw)));
+  let ok = false;
+  try { await Client.login(base, SA_EMAIL, once); ok = PASSWORDS.get(key) !== once; } catch (e) { ok = String(e); }
+  t.check(A, "password: the one-time password signs in and forces a new password of your own", ok === true, ok);
+  t.check(A, "password: the one-time password is not stored anywhere in plain text",
+    !JSON.stringify(q(dbPath, "SELECT * FROM users WHERE lower(email) = ?", key)).includes(once) &&
+    !JSON.stringify(q(dbPath, "SELECT details FROM audit_log WHERE action LIKE 'auth.recovery.%'")).includes(once));
+
+  // 3 lost authenticator
+  run = recover("authenticator");
+  const [u] = q(dbPath, "SELECT mfa_enabled, mfa_secret FROM users WHERE lower(email) = ?", key);
+  t.check(A, "authenticator: removes the old authenticator", run.status === 0 && u.mfa_enabled === 0 && u.mfa_secret === null, u);
+  MFA_SECRETS.delete(key); MFA_USED.delete(key);
+  const fresh = await Client.login(base, SA_EMAIL).then((c) => c, (e) => e);
+  t.check(A, "authenticator: the next sign-in shows a new setup key and enrolment completes",
+    fresh instanceof Client && (await fresh.get("/platform")).status === 200 && q(dbPath, "SELECT mfa_enabled FROM users WHERE lower(email) = ?", key)[0].mfa_enabled === 1);
+
+  // safety rails
+  run = recover("nonsense");
+  t.check(A, "a wrong choice changes nothing and explains the options", run.status !== 0 && /unlock \| password/.test(run.stderr));
+  run = recover("unlock", "nobody@example.com");
+  t.check(A, "an e-mail that is not a Super Admin is refused", run.status === 1);
+  const logged = q(dbPath, "SELECT action FROM audit_log WHERE action LIKE 'auth.recovery.%' ORDER BY id").map((x) => x.action);
+  t.check(A, "every recovery is in the Platform Audit Log", ["auth.recovery.unlock", "auth.recovery.password", "auth.recovery.authenticator"].every((a) => logged.includes(a)), logged);
 }
