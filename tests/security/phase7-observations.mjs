@@ -1,9 +1,10 @@
 // PHASE 7: proof for each fix made from Nick's hands-on observation tracker (docs/observations).
 // One section per observation ID. Runs on the same scratch database and server as phases 1-4 and 6.
 import { createRequire } from "node:module";
+import fs from "node:fs";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
-import { APP, Client, fd, MFA_SECRETS, MFA_USED, PASSWORDS, q, SA_EMAIL, Suite } from "./lib.mjs";
+import { APP, Client, Database, fd, fingerprint, MFA_SECRETS, MFA_USED, PASSWORDS, q, SA_EMAIL, Suite } from "./lib.mjs";
 
 const require = createRequire(import.meta.url);
 
@@ -29,6 +30,7 @@ export async function phase7(base, dbPath, S) {
     await obs0006Required(t, base, S, page);
     await obs0014AutoFilters(t, base, S, page);
     await obs0007EditAdmin(t, base, dbPath, S);
+    await obs0009Retention(t, base, dbPath, S);
     await obs0001Recovery(t, base, dbPath); // last: it changes the Super Admin's password and authenticator
   } finally {
     await browser.close();
@@ -232,4 +234,97 @@ async function obs0007EditAdmin(t, base, dbPath, S) {
   const admin = await Client.login(base, S.victim.emails.admin);
   r = await edit({ name: "By Company Admin", email: "cadmin@x.demo" }, admin);
   t.check(A, "a Company Admin cannot use the Super Admin's edit", q(dbPath, "SELECT name FROM users WHERE id = ?", id)[0].name === "Edited Name", r.status);
+}
+
+// ---------------------------------------------------------------- OBS-0009: retention days, backup before deletion, delete now
+async function obs0009Retention(t, base, dbPath, S) {
+  const A = "OBS-0009 retention";
+  const dataDir = path.dirname(dbPath);
+  const archives = path.join(dataDir, "archives");
+  fs.rmSync(archives, { recursive: true, force: true });
+  const rw = (fn) => { const d = new Database(dbPath); try { return fn(d); } finally { d.close(); } };
+  const sa = await Client.login(base, SA_EMAIL);
+  const create = (name, retention, email) => sa.action("createTenantAction", [null, fd({ name, plan_tier: "Starter", seat_limit: "5", retention_days: retention, admin_name: "Admin " + name, admin_email: email })], { page: "/platform" });
+  const tenantId = (name) => q(dbPath, "SELECT id FROM tenants WHERE name = ?", name)[0]?.id;
+  const tenant = (id) => q(dbPath, "SELECT * FROM tenants WHERE id = ?", id)[0];
+
+  // onboarding and company profile
+  let r = await create("Retain Co", "45", "admin@retain.demo");
+  const R = tenantId("Retain Co");
+  t.check(A, "onboarding stores the agreed delete-after days", !!r.result?.ok && tenant(R)?.retention_days === 45, r.result);
+  for (const bad of ["0", "abc", "5000"]) {
+    r = await create("Bad Retain " + bad, bad, `bad${bad}@retain.demo`);
+    t.check(A, `onboarding refuses delete-after days "${bad}"`, !!r.result?.error && !tenantId("Bad Retain " + bad), r.result);
+  }
+  const upd = (id, v) => sa.action("updateTenantAction", [id, null, fd({ name: tenant(id).name, plan_tier: "Starter", seat_limit: "5", retention_days: v })], { page: `/platform/tenants/${id}` });
+  await upd(R, "30");
+  const a1 = tenant(R).retention_days;
+  await upd(R, "");
+  t.check(A, "company profile changes the period; blank means keep until deleted by hand", a1 === 30 && tenant(R).retention_days === null);
+  await upd(R, "30");
+
+  // suspension starts the clock, reactivation stops it
+  const status = (id, s) => sa.action("setTenantStatusAction", [id, s], { page: `/platform/tenants/${id}` });
+  await status(R, "suspended");
+  const susp = tenant(R).suspended_at;
+  const page = await sa.get(`/platform/tenants/${R}`);
+  t.check(A, "suspending records the date and the company page shows when the data will be deleted", !!susp && /deleted on/.test(page.text), susp);
+  await status(R, "active");
+  t.check(A, "reactivating stops the clock", tenant(R).suspended_at === null);
+
+  // automatic deletion when the period has passed (server checks every 10 s in tests, hourly in real use)
+  await create("Expired Co", "30", "admin@expired.demo");
+  await create("Not Yet Co", "30", "admin@notyet.demo");
+  const E = tenantId("Expired Co"), N = tenantId("Not Yet Co");
+  await status(E, "suspended"); await status(N, "suspended");
+  rw((d) => {
+    d.prepare("UPDATE tenants SET suspended_at = datetime('now', '-31 days') WHERE id = ?").run(E);
+    d.prepare("UPDATE tenants SET suspended_at = datetime('now', '-29 days') WHERE id = ?").run(N);
+  });
+  let gone = false;
+  for (let i = 0; i < 30 && !gone; i++) { await new Promise((res) => setTimeout(res, 1000)); gone = !tenant(E); }
+  t.check(A, "a company suspended longer than its period is deleted automatically", gone && q(dbPath, "SELECT 1 FROM users WHERE email = 'admin@expired.demo'").length === 0);
+  t.check(A, "a company still inside its period is kept", !!tenant(N));
+  const auto = q(dbPath, "SELECT actor_email, details FROM audit_log WHERE action = 'tenant.purge.retention'")[0];
+  t.check(A, "the automatic deletion is in the Platform Audit Log with where the backup is", !!auto && /Expired Co/.test(auto.details) && /archives/.test(auto.details), auto);
+
+  // delete now: needs the exact name, backs up first, removes everything of that company only
+  const del = (id, name, who = sa) => who.action("deleteTenantNowAction", [id, null, fd({ confirm_name: name })], { page: `/platform/tenants/${id}` });
+  const D = R;
+  const admin = q(dbPath, "SELECT id FROM users WHERE tenant_id = ?", D)[0].id;
+  rw((d) => d.prepare("INSERT INTO accounts (tenant_id, name) VALUES (?, 'Retain Account 1')").run(D));
+  const avatars = path.join(dataDir, "uploads", "avatars");
+  fs.mkdirSync(avatars, { recursive: true });
+  const mine = path.join(avatars, `u${admin}-aaaaaaaaaaaaaaaa.png`), other = path.join(avatars, `u${S.victim.users.admin}-bbbbbbbbbbbbbbbb.png`);
+  fs.writeFileSync(mine, "x"); fs.writeFileSync(other, "x");
+  const before = { v: fingerprint(dbPath, S.victim.tenantId).hash, a: fingerprint(dbPath, S.attacker.tenantId).hash };
+
+  r = await del(D, "retain co");
+  t.check(A, "delete now refuses a name that does not match exactly", /Type the company name/.test(r.result?.error ?? "") && !!tenant(D), r.result);
+  const victimAdmin = await Client.login(base, S.victim.emails.admin);
+  await del(D, "Retain Co", victimAdmin);
+  t.check(A, "a Company Admin cannot delete a company", !!tenant(D));
+
+  // a failed backup means nothing is deleted
+  fs.rmSync(archives, { recursive: true, force: true }); fs.writeFileSync(archives, "blocks the archive folder");
+  r = await del(D, "Retain Co");
+  t.check(A, "if the backup fails, nothing is deleted", /backup before deletion failed/.test(r.result?.error ?? "") && !!tenant(D), r.result);
+  fs.rmSync(archives, { force: true });
+
+  r = await del(D, "Retain Co");
+  t.check(A, "delete now removes the company, its users and accounts", !tenant(D) && q(dbPath, "SELECT 1 FROM users WHERE tenant_id = ? UNION ALL SELECT 1 FROM accounts WHERE tenant_id = ?", D, D).length === 0, r.redirect ?? r.result);
+  const folder = fs.existsSync(archives) ? fs.readdirSync(archives).find((n) => n.startsWith("retain-co-")) : null;
+  const listFile = folder ? path.join(archives, folder, "deleted-data.json") : null;
+  const list = listFile && fs.existsSync(listFile) ? JSON.parse(fs.readFileSync(listFile, "utf8")) : null;
+  t.check(A, "the archive lists what was deleted (users, accounts, row counts)",
+    !!list && list.users.some((u) => u.email === "admin@retain.demo") && list.accounts.includes("Retain Account 1") && list.rows_deleted.accounts === 1, list?.rows_deleted);
+  const bdir = list ? path.join(archives, folder, list.backup, "retentia.db") : null;
+  let restorable = false;
+  if (bdir && fs.existsSync(bdir)) { const b = new Database(bdir, { readonly: true }); restorable = !!b.prepare("SELECT 1 FROM tenants WHERE id = ?").get(D); b.close(); }
+  t.check(A, "the backup taken before deletion still holds the company (restorable)", restorable);
+  t.check(A, "the deleted users' photos are removed, other users' photos stay", !fs.existsSync(mine) && fs.existsSync(other));
+  t.check(A, "other companies are untouched", fingerprint(dbPath, S.victim.tenantId).hash === before.v && fingerprint(dbPath, S.attacker.tenantId).hash === before.a);
+  t.check(A, "the manual deletion is in the Platform Audit Log and survives the company",
+    q(dbPath, "SELECT 1 FROM audit_log WHERE action = 'tenant.purge.manual' AND tenant_id IS NULL AND details LIKE '%Retain Co%'").length === 1);
+  fs.rmSync(other, { force: true });
 }

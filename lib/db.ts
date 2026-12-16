@@ -106,6 +106,11 @@ function migrate(db: Database.Database) {
   db.exec("CREATE TABLE IF NOT EXISTS app_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)");
   db.exec("CREATE TABLE IF NOT EXISTS login_attempts (key TEXT PRIMARY KEY, fails INTEGER NOT NULL, window_start TEXT NOT NULL, locked_until TEXT)");
   rotatePublishedPasswords(db);
+  // data retention (OBS-0009); companies already suspended count from now, so nothing is deleted by surprise
+  if (!(db.prepare("PRAGMA table_info(tenants)").all() as { name: string }[]).some((c) => c.name === "suspended_at")) {
+    addColumns(db, "tenants", { retention_days: "INTEGER", suspended_at: "TEXT" });
+    db.exec("UPDATE tenants SET suspended_at = datetime('now') WHERE status = 'suspended'");
+  }
   // Super Admin multi-factor sign-in: once, close Super Admin sessions opened before it existed
   addColumns(db, "users", { mfa_secret: "TEXT", mfa_enabled: "INTEGER NOT NULL DEFAULT 0", mfa_last_step: "INTEGER" });
   if (!db.prepare("SELECT 1 FROM app_meta WHERE key = 'superadmin_mfa_v1'").get()) {

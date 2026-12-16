@@ -8,6 +8,8 @@ export interface Tenant {
   plan_tier: string; seat_limit: number; report_schedule: "daily" | "weekly" | "monthly";
   base_score: number; green_min: number; yellow_min: number;
   renewal_window_days: number; stale_days: number; created_at: string;
+  /** days the company may stay suspended before its data is deleted; null = kept until deleted by hand */
+  retention_days: number | null; suspended_at: string | null;
 }
 
 export interface User {

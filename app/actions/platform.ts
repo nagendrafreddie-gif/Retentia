@@ -7,12 +7,16 @@ import { fieldLengthError } from "@/lib/text-input";
 import { audit } from "@/lib/audit";
 import { PASSWORD_POLICY_MESSAGE, passwordPolicyError } from "@/lib/password-policy";
 import { applyStarterConfig } from "@/lib/tenant-setup";
+import { purgeTenant } from "@/lib/retention";
 import type { ActionResult, Tenant, User } from "@/lib/types";
 
 const str = (fd: FormData, k: string) => String(fd.get(k) ?? "").trim();
 /** Seat limit: a whole number from 1 to 100,000 (returns an error message otherwise). */
 const seatLimit = (v: string): number | string => (/^\d{1,6}$/.test(v) && +v >= 1 && +v <= 100000 ? +v : "Seat limit must be a whole number from 1 to 100,000.");
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+/** OBS-0009: retention days: blank = keep until deleted by hand, else a whole number from 1 to 3650. */
+const retentionDays = (v: string): number | null | string =>
+  v === "" ? null : /^\d{1,4}$/.test(v) && +v >= 1 && +v <= 3650 ? +v : "Delete-after days must be a whole number from 1 to 3,650 (or blank to keep).";
 
 function slugify(s: string) {
   return s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40) || "company";
@@ -29,6 +33,8 @@ export async function createTenantAction(_: ActionResult, fd: FormData): Promise
   const plan = str(fd, "plan_tier") || "Starter";
   const seats = seatLimit(str(fd, "seat_limit") || "10");
   if (typeof seats === "string") return { error: seats };
+  const retention = retentionDays(str(fd, "retention_days"));
+  if (typeof retention === "string") return { error: retention };
   const adminName = str(fd, "admin_name");
   const adminEmail = str(fd, "admin_email").toLowerCase();
   let pw = str(fd, "admin_password");
@@ -42,14 +48,14 @@ export async function createTenantAction(_: ActionResult, fd: FormData): Promise
   let i = 2;
   while (db().prepare("SELECT 1 FROM tenants WHERE slug = ?").get(slug)) slug = `${slugify(name)}-${i++}`;
   const tenantId = tx(() => {
-    const t = db().prepare("INSERT INTO tenants (name, slug, plan_tier, seat_limit) VALUES (?, ?, ?, ?)").run(name, slug, plan, seats);
+    const t = db().prepare("INSERT INTO tenants (name, slug, plan_tier, seat_limit, retention_days) VALUES (?, ?, ?, ?, ?)").run(name, slug, plan, seats, retention);
     const id = Number(t.lastInsertRowid);
     applyStarterConfig(id);
     db().prepare("INSERT INTO users (tenant_id, email, name, password_hash, is_company_admin, must_change_password) VALUES (?, ?, ?, ?, 1, 1)")
       .run(id, adminEmail, adminName, hashPassword(pw));
     return id;
   });
-  audit(ctx, "platform", "tenant.create", { name, plan, seats, admin: adminEmail }, { tenantId });
+  audit(ctx, "platform", "tenant.create", { name, plan, seats, retention_days: retention, admin: adminEmail }, { tenantId });
   revalidatePath("/platform");
   return { ok: `Created ${name}. Company Admin: ${adminEmail}${generated ? ` / temporary password: ${pw}` : ""}` };
 }
@@ -63,15 +69,22 @@ export async function updateTenantAction(tenantId: number, _: ActionResult, fd: 
   const plan = str(fd, "plan_tier") || t.plan_tier;
   const seats = str(fd, "seat_limit") ? seatLimit(str(fd, "seat_limit")) : t.seat_limit;
   if (typeof seats === "string") return { error: seats };
-  db().prepare("UPDATE tenants SET name = ?, plan_tier = ?, seat_limit = ? WHERE id = ?").run(name, plan, seats, tenantId);
-  audit(ctx, "platform", "tenant.update", { from: { name: t.name, plan: t.plan_tier, seats: t.seat_limit }, to: { name, plan, seats } }, { tenantId });
+  const retention = fd.has("retention_days") ? retentionDays(str(fd, "retention_days")) : t.retention_days;
+  if (typeof retention === "string") return { error: retention };
+  db().prepare("UPDATE tenants SET name = ?, plan_tier = ?, seat_limit = ?, retention_days = ? WHERE id = ?").run(name, plan, seats, retention, tenantId);
+  audit(ctx, "platform", "tenant.update", {
+    from: { name: t.name, plan: t.plan_tier, seats: t.seat_limit, retention_days: t.retention_days },
+    to: { name, plan, seats, retention_days: retention },
+  }, { tenantId });
   revalidatePath("/platform", "layout");
   return { ok: "Saved." };
 }
 
 export async function setTenantStatusAction(tenantId: number, status: "active" | "suspended") {
   const ctx = await requireSuper();
-  db().prepare("UPDATE tenants SET status = ? WHERE id = ?").run(status, tenantId);
+  // OBS-0009: the retention clock starts at suspension and stops on reactivation
+  db().prepare("UPDATE tenants SET status = ?, suspended_at = CASE WHEN ? = 'suspended' THEN COALESCE(suspended_at, datetime('now')) ELSE NULL END WHERE id = ?")
+    .run(status, status, tenantId);
   if (status === "suspended") {
     // kill live sessions of that tenant's users
     db().prepare("DELETE FROM sessions WHERE user_id IN (SELECT id FROM users WHERE tenant_id = ?)").run(tenantId);
@@ -186,4 +199,17 @@ export async function updatePlatformSettingsAction(_: ActionResult, fd: FormData
   audit(ctx, "platform", "platform.settings.update", { before, after: { brand_name: brand, brand_domain: domain, superadmin_email: email } }, { tenantId: null });
   revalidatePath("/", "layout");
   return { ok: "Platform settings saved." };
+}
+
+/** OBS-0009: the Super Admin deletes a company and all its data now (backup first; type the name to confirm). */
+export async function deleteTenantNowAction(tenantId: number, _: ActionResult, fd: FormData): Promise<ActionResult> {
+  { const tooLong = fieldLengthError(fd); if (tooLong) return { error: tooLong }; } // H4: no oversized text
+  const ctx = await requireSuper();
+  const t = db().prepare("SELECT * FROM tenants WHERE id = ?").get(tenantId) as Tenant | undefined;
+  if (!t) return { error: "Company not found." };
+  if (str(fd, "confirm_name") !== t.name) return { error: `Type the company name exactly (${t.name}) to confirm.` };
+  const r = purgeTenant(tenantId, { id: ctx.user.id, email: ctx.user.email }, "manual");
+  if (!r.ok) return { error: r.error };
+  revalidatePath("/platform", "layout");
+  redirect(`/platform?deleted=${encodeURIComponent(t.name)}`);
 }

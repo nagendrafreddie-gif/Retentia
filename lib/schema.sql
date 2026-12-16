@@ -19,7 +19,10 @@ CREATE TABLE IF NOT EXISTS tenants (
   yellow_min INTEGER NOT NULL DEFAULT 40,
   renewal_window_days INTEGER NOT NULL DEFAULT 90,
   stale_days INTEGER NOT NULL DEFAULT 30,
-  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  -- data retention (OBS-0009): days a company may stay suspended before its data is deleted (NULL = keep)
+  retention_days INTEGER,
+  suspended_at TEXT
 );
 
 CREATE TABLE IF NOT EXISTS roles (

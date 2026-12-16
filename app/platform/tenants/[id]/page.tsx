@@ -5,9 +5,10 @@ import { PageHeader, Pill, fmtDate } from "@/components/ui";
 import { ActionForm, Submit, ConfirmSubmit } from "@/components/forms";
 import {
   createCompanyAdminAction, inspectTenantAction, platformResetPasswordAction, platformSetUserStatusAction, platformUpdateUserAction,
-  setCompanyAdminFlagAction, setTenantStatusAction, updateTenantAction,
+  setCompanyAdminFlagAction, setTenantStatusAction, updateTenantAction, deleteTenantNowAction,
 } from "@/app/actions/platform";
 import { PLAN_TIERS } from "@/lib/constants";
+import { deletionDue } from "@/lib/retention";
 import type { Tenant, User } from "@/lib/types";
 
 export default async function TenantDetail({ params }: { params: Promise<{ id: string }> }) {
@@ -40,16 +41,27 @@ export default async function TenantDetail({ params }: { params: Promise<{ id: s
           </>
         }
       />
-      <div>{t.status === "active" ? <Pill tone="emerald">Active</Pill> : <Pill tone="rose">Suspended: users cannot sign in</Pill>}</div>
+      <div className="flex flex-wrap items-center gap-3">
+        {t.status === "active" ? <Pill tone="emerald">Active</Pill> : <Pill tone="rose">Suspended: users cannot sign in</Pill>}
+        <span className="text-sm text-slate-600">
+          {t.status === "suspended"
+            ? deletionDue(t)
+              ? <>Suspended {fmtDate(t.suspended_at)}. All its data will be <strong>deleted on {fmtDate(deletionDue(t)!)}</strong> ({t.retention_days} days), after an automatic backup.</>
+              : "No delete-after period is set: the data is kept until you delete it."
+            : t.retention_days != null ? `If suspended, its data is deleted ${t.retention_days} days later (after an automatic backup).` : "No delete-after period set."}
+        </span>
+      </div>
 
       <div className="card">
         <h2 className="h2 mb-3">Company profile &amp; plan</h2>
-        <ActionForm action={updateTenantAction.bind(null, id)} className="grid grid-cols-1 gap-3 md:grid-cols-4">
+        <ActionForm action={updateTenantAction.bind(null, id)} className="grid grid-cols-1 gap-3 md:grid-cols-5">
           <div className="md:col-span-2"><label className="label">Company name</label><input name="name" defaultValue={t.name} className="input" required /></div>
           <div><label className="label">Plan tier</label>
             <select name="plan_tier" defaultValue={t.plan_tier} className="input">{plans.map((p) => <option key={p}>{p}</option>)}</select></div>
+          <div><label className="label" htmlFor="retention">Delete after suspended (days)</label>
+            <input id="retention" name="retention_days" type="number" min={1} max={3650} defaultValue={t.retention_days ?? ""} placeholder="keep" className="input" /></div>
           <div><label className="label">Seat limit (used: {seatsUsed})</label><input name="seat_limit" type="number" min={1} defaultValue={t.seat_limit} className="input" required /></div>
-          <div className="md:col-span-4"><Submit>Save</Submit></div>
+          <div className="md:col-span-5"><Submit>Save</Submit></div>
         </ActionForm>
       </div>
 
@@ -117,6 +129,19 @@ export default async function TenantDetail({ params }: { params: Promise<{ id: s
             </ActionForm>
           </div>
         </div>
+      </div>
+      <div className="card border-rose-200">
+        <h2 className="h2 mb-1 text-rose-700">Delete company and all its data now</h2>
+        <p className="mb-3 text-sm text-slate-600">
+          Deletes {t.name}, its {users.length} user(s), {counts.accounts} account(s), metrics, rules, history and company audit log, without waiting
+          for the delete-after period. A verified backup of everything is taken first and kept in the archives folder; if the backup fails, nothing is deleted.
+          This cannot be undone from the app.
+        </p>
+        <ActionForm action={deleteTenantNowAction.bind(null, id)} className="flex flex-wrap items-end gap-2">
+          <div><label className="label" htmlFor="confirm-name">Type the company name to confirm</label>
+            <input id="confirm-name" name="confirm_name" required autoComplete="off" placeholder={t.name} className="input w-72" /></div>
+          <Submit className="btn-danger" pendingText="Backing up and deleting…">Back up and delete now</Submit>
+        </ActionForm>
       </div>
     </div>
   );

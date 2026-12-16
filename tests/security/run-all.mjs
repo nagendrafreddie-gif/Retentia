@@ -15,7 +15,7 @@ if (args.includes("scale")) {
   const want = args.length ? args.map(Number) : [1, 2, 3, 4, 6, 7];
   const dbPath = freshDbPath("isolation");
   const port = Number(process.env.TEST_PORT || 3410);
-  const srv = await startServer(dbPath, port, { SUPERADMIN_PASSWORD: PW });
+  const srv = await startServer(dbPath, port, { SUPERADMIN_PASSWORD: PW, RETENTIA_RETENTION_INTERVAL_MS: "10000" });
   let failed = 0;
   try {
     console.log(`Scratch server ${srv.base}, database ${dbPath}\nSeeding Brightwave Analytics and Ironclad Logistics through the app's own actions...`);
