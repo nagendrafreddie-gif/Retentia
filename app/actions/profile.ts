@@ -10,6 +10,7 @@ import { audit } from "@/lib/audit";
 import { normalizeCountry } from "@/lib/countries";
 import { AVATAR_MAX_BYTES, GENDERS, UPLOAD_FILE_RE, UPLOAD_PREFIX, isPresetAvatar } from "@/lib/avatars";
 import type { ActionResult } from "@/lib/types";
+import { todayIn } from "@/lib/dates";
 
 export type AvatarResult = { ok?: string; error?: string; url?: string | null } | null;
 
@@ -81,7 +82,7 @@ function isoDate(v: string, label: string, opts: { past?: boolean } = {}): strin
   if (!/^\d{4}-\d{2}-\d{2}$/.test(v) || isNaN(Date.parse(v + "T00:00:00Z"))) throw new Error(`${label}: use a valid date.`);
   const y = Number(v.slice(0, 4));
   if (y < 1900 || y > 2100) throw new Error(`${label}: year must be between 1900 and 2100.`);
-  if (opts.past && v > new Date().toISOString().slice(0, 10)) throw new Error(`${label} cannot be in the future.`);
+  if (opts.past && v > todayIn()) throw new Error(`${label} cannot be in the future.`);
   return v;
 }
 

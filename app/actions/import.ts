@@ -5,9 +5,11 @@ import { requireTenantAdmin } from "@/lib/auth";
 import { audit } from "@/lib/audit";
 import { tenantMetrics, writeMetricValue } from "@/lib/accounts";
 import { recalcAccounts } from "@/lib/scoring";
+import { syncRenewalCountdown } from "@/lib/renewal-sync";
 import { assertValidParent } from "@/lib/hierarchy";
 import { cleanLabel } from "@/lib/hierarchy-shared";
 import { formulaError, lengthError, TEXT_LIMITS } from "@/lib/text-input";
+import { parseCalendarDate, type DateOrder } from "@/lib/dates";
 
 export interface ImportRow {
   name: string;
@@ -21,13 +23,14 @@ export interface ImportRow {
 }
 export interface ImportResult { error?: string; created?: number; updated?: number; unchanged?: number; errors?: string[]; fileName?: string }
 
-function toDate(s: string): string {
-  const d = new Date(s);
-  if (isNaN(d.getTime())) throw new Error(`invalid renewal date "${s}"`);
-  return d.toISOString().slice(0, 10);
+/** Renewal dates are calendar dates: read as written, never through the server's local time (H5). */
+function toDate(s: string, order?: DateOrder): string {
+  const r = parseCalendarDate(s, order);
+  if ("error" in r) throw new Error(`renewal date ${r.error}`);
+  return r.date;
 }
 
-export async function importAccountsAction(payload: { fileName: string; rows: ImportRow[]; blankClears: boolean }): Promise<ImportResult> {
+export async function importAccountsAction(payload: { fileName: string; rows: ImportRow[]; blankClears: boolean; dateOrder?: DateOrder }): Promise<ImportResult> {
   const ctx = await requireTenantAdmin();
   const t = ctx.tenant.id;
   if (!Array.isArray(payload.rows) || payload.rows.length === 0) return { error: "No rows to import." };
@@ -60,7 +63,7 @@ export async function importAccountsAction(payload: { fileName: string; rows: Im
         if (r.childSegment) { const fe = formulaError("Child segment", String(r.childSegment).trim()); if (fe) throw new Error(fe); }
         if (r.ownerId != null && !validUsers.has(r.ownerId)) throw new Error("unknown owner");
         if (r.buId != null && !validBus.has(r.buId)) throw new Error("unknown internal business unit");
-        const renewal = r.renewal === undefined ? undefined : r.renewal ? toDate(String(r.renewal)) : null;
+        const renewal = r.renewal === undefined ? undefined : r.renewal ? toDate(String(r.renewal), payload.dateOrder === "dmy" || payload.dateOrder === "mdy" ? payload.dateOrder : undefined) : null;
         const changes: string[] = [];
         let acc = findAcc.get(t, name) as { id: number; owner_id: number | null; bu_id: number | null; renewal_date: string | null } | undefined;
         const isNew = !acc;
@@ -142,7 +145,7 @@ export async function importAccountsAction(payload: { fileName: string; rows: Im
       }
     }
   });
-  if (touched.length) recalcAccounts(t, touched);
+  if (touched.length) { recalcAccounts(t, touched); syncRenewalCountdown(t, touched); } // Days to Renewal follows the renewal date
   audit(ctx, "company", "import.complete", { file: payload.fileName, rows: payload.rows.length, created, updated, unchanged, errors: errors.length });
   revalidatePath("/w", "layout");
   return { created, updated, unchanged, errors: errors.slice(0, 200), fileName: payload.fileName };

@@ -7,10 +7,12 @@ import { audit } from "@/lib/audit";
 import { assignableOwners, canManageAccounts, canSeeAccount } from "@/lib/scope";
 import { canEditMetric, tenantMetrics, writeMetricValue } from "@/lib/accounts";
 import { recalcAccount, recalcTenant } from "@/lib/scoring";
+import { syncRenewalCountdown } from "@/lib/renewal-sync";
 import type { Account, ActionResult } from "@/lib/types";
 import { assertValidParent, type ParentRef } from "@/lib/hierarchy";
 import { cleanLabel } from "@/lib/hierarchy-shared";
 import { fieldLengthError, formulaError } from "@/lib/text-input";
+import { parseCalendarDate } from "@/lib/dates";
 
 const str = (fd: FormData, k: string) => String(fd.get(k) ?? "").trim();
 const accName = (t: number, id: number) => (db().prepare("SELECT name FROM accounts WHERE id = ? AND tenant_id = ?").get(id, t) as { name: string } | undefined)?.name ?? `#${id}`;
@@ -20,11 +22,12 @@ function nm(table: "users" | "business_units", id: number | null) {
   return (db().prepare(`SELECT name FROM ${table} WHERE id = ?`).get(id) as { name: string } | undefined)?.name ?? `#${id}`;
 }
 
+/** Renewal date as a calendar date (never through local time, which saved dates a day early in India). */
 function normDate(s: string): string | null {
   if (!s) return null;
-  const d = new Date(s);
-  if (isNaN(d.getTime())) throw new Error(`Invalid renewal date "${s}"`);
-  return d.toISOString().slice(0, 10);
+  const r = parseCalendarDate(s);
+  if ("error" in r) throw new Error(`Renewal date: ${r.error}.`);
+  return r.date;
 }
 
 /** Create (accountId = null) or edit an account incl. metric values. */
@@ -128,6 +131,7 @@ export async function saveAccountAction(accountId: number | null, _: ActionResul
   }
   if (changes.length) {
     recalcAccount(t, id);
+    syncRenewalCountdown(t, [id]); // Days to Renewal follows the renewal date
     audit(ctx, "company", existing ? "account.update" : "account.create", changes.join("; "), { accountId: id });
     const newOwner = (db().prepare("SELECT owner_id FROM accounts WHERE id = ?").get(id) as { owner_id: number | null }).owner_id;
     for (const k of cascaded)
@@ -156,6 +160,7 @@ export async function updateMetricInlineAction(accountId: number, metricId: numb
   const note = str(fd, "note");
   if (change || note) {
     recalcAccount(t, accountId);
+    syncRenewalCountdown(t, [accountId]);
     audit(ctx, "company", "account.metric.update", change ? (note ? `${change} — note: ${note}` : change) : `${m.name} confirmed unchanged — note: ${note}`, { accountId });
   }
   revalidatePath("/w", "layout");

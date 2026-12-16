@@ -5,6 +5,7 @@ import { tenantMetrics } from "./accounts";
 import type { TenantCtx } from "./auth";
 import type { Explain, Status } from "./types";
 import { statusLabel } from "./status";
+import { daysBetween, todayIn } from "./dates";
 
 const PERIOD_DAYS = { daily: 1, weekly: 7, monthly: 30 } as const;
 const RANK: Record<Status, number> = { green: 0, yellow: 1, red: 2 };
@@ -47,10 +48,10 @@ export function buildDigest(ctx: TenantCtx) {
   }
   risks.sort((x, y) => Number(y.worsened) - Number(x.worsened) || RANK[y.account.status ?? "green"] - RANK[x.account.status ?? "green"] || (x.delta ?? 0) - (y.delta ?? 0));
 
-  const today = new Date(new Date().toISOString().slice(0, 10));
+  const today = todayIn(); // calendar date in India, not UTC
   const renewals: RenewalItem[] = accounts
     .filter((a) => a.renewal_date)
-    .map((a) => ({ account: a, days: Math.round((new Date(a.renewal_date!).getTime() - today.getTime()) / 864e5) }))
+    .map((a) => ({ account: a, days: daysBetween(today, a.renewal_date!) }))
     .filter((r) => r.days >= 0 && r.days <= t.renewal_window_days)
     .sort((x, y) => x.days - y.days);
 

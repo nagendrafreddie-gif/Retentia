@@ -3,6 +3,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { createRequire } from "node:module";
+import { pathToFileURL } from "node:url";
 import { APP, bcrypt, Client, Database, fd, freshDbPath, PW, q, SA_EMAIL, startServer, Suite } from "./lib.mjs";
 
 export async function phase6(base, dbPath, S) {
@@ -15,7 +16,78 @@ export async function phase6(base, dbPath, S) {
   await h6Headers(t, base, S);
   await h3Formulas(t, base, dbPath, S, rw);
   await h4Lengths(t, base, dbPath, S, rw);
+  await h5Dates(t, base, dbPath, S, rw);
   return t.save();
+}
+
+// ---------------------------------------------------------------- H5 + Medium: renewal dates in India time
+async function h5Dates(t, base, dbPath, S, rw) {
+  const A = "H5 dates (IST)";
+  const { todayIn, addDays, parseCalendarDate } = await import(pathToFileURL(path.join(APP, "lib", "dates.ts")).href);
+  // "today" follows the India calendar, whatever the machine clock's zone is
+  t.check(A, "at 00:30 IST on 17 Dec (19:00 UTC on 16 Dec) 'today' is 17 Dec", todayIn(undefined, new Date("2026-12-16T19:00:00Z")) === "2026-12-17");
+  t.check(A, "at 23:59 IST on 16 Dec (18:29 UTC) 'today' is still 16 Dec", todayIn(undefined, new Date("2026-12-16T18:29:00Z")) === "2026-12-16");
+  const cases = [["2027-03-31", "2027-03-31"], ["31/03/2027", "2027-03-31"], ["31-Mar-2027", "2027-03-31"], ["March 31, 2027", "2027-03-31"], ["31 March 2027", "2027-03-31"], ["2027-03-31T00:00:00+05:30", "2027-03-31"], ["Wed Mar 31 2027 00:00:00 GMT+0530 (India Standard Time)", "2027-03-31"], ["29/02/2028", "2028-02-29"]];
+  const bad = cases.filter(([i, w]) => parseCalendarDate(i).date !== w);
+  t.check(A, "common ways of writing 31 March 2027 all read as 2027-03-31 (never a day early)", bad.length === 0, bad.map(([i]) => `${i} -> ${JSON.stringify(parseCalendarDate(i))}`).join("; ") || `${cases.length} formats`);
+  const refused = ["2027-02-29", "31/02/2027", "31-03-27", "2027-13-01", "next Tuesday"].filter((i) => "date" in parseCalendarDate(i));
+  t.check(A, "impossible dates and two-digit years are refused", refused.length === 0, refused.join(", ") || "all refused");
+
+  const admin = await Client.login(base, S.victim.emails.admin);
+  const tid = S.victim.tenantId;
+  const days = q(dbPath, "SELECT id FROM metrics WHERE tenant_id = ? AND name = 'Days to Renewal'", tid)[0]?.id;
+  const today = todayIn();
+  let r = await admin.action("saveAccountAction", [null, null, fd({ name: "H5 Countdown Co", renewal_date: addDays(today, 10) })]);
+  const acc = q(dbPath, "SELECT id, renewal_date FROM accounts WHERE tenant_id = ? AND name = 'H5 Countdown Co'", tid)[0];
+  const val = () => q(dbPath, "SELECT value_num n, source FROM metric_values WHERE account_id = ? AND metric_id = ?", acc?.id, days)[0];
+  t.check(A, "a renewal date picked in the form is saved as that exact day", acc?.renewal_date === addDays(today, 10), `${acc?.renewal_date} (wanted ${addDays(today, 10)}) ${r.result?.error ?? ""}`);
+  t.check(A, "Days to Renewal is filled in from the renewal date (10 days)", val()?.n === 10 && val()?.source === "renewal_date", JSON.stringify(val()));
+  // next morning: pretend yesterday's count is stored and the daily countdown has not run yet
+  rw((d) => { d.prepare("UPDATE metric_values SET value_num = 11 WHERE account_id = ? AND metric_id = ?").run(acc.id, days); d.prepare("UPDATE accounts SET scored_at = '2000-01-01 00:00:00' WHERE id = ?").run(acc.id); d.prepare("UPDATE app_meta SET value = '2000-01-01' WHERE key = ?").run(`renewal_countdown:${tid}`); });
+  await admin.get("/w");
+  t.check(A, "the first visit of a new India day counts every renewal down (no typed number left stale)", val()?.n === 10, JSON.stringify(val()));
+  const scoredAt = q(dbPath, "SELECT scored_at s FROM accounts WHERE id = ?", acc.id)[0].s;
+  t.check(A, "the account is rescored with the new count (renewal rules see today's number)", scoredAt > "2000-01-01 00:00:00", `scored at ${scoredAt}`);
+  await admin.action("saveAccountAction", [acc.id, null, fd({ name: "H5 Countdown Co", renewal_date: addDays(today, 200) })]);
+  t.check(A, "moving the renewal date updates Days to Renewal at once", val()?.n === 200, JSON.stringify(val()));
+
+  // the real importer in a real browser set to India time: Excel date cells and an ambiguous text date
+  try {
+    const { chromium } = createRequire(path.join(APP, "package.json"))("playwright");
+    const L = await import("./lib.mjs");
+    const browser = await chromium.launch();
+    const ctx = await browser.newContext({ timezoneId: "Asia/Kolkata" });
+    await ctx.addCookies([{ name: "retentia_session", value: /retentia_session=([0-9a-f]+)/.exec(admin.cookie)[1], url: base }]);
+    const p = await ctx.newPage();
+    const fsm = (await import("node:fs")).default;
+    fsm.mkdirSync(L.WORK, { recursive: true });
+    const ws = L.XLSX.utils.aoa_to_sheet([["Account Name", "Renewal Date"], ["H5 Excel 31 Mar", new Date(Date.UTC(2027, 2, 31))], ["H5 Excel 1 Jan", new Date(Date.UTC(2028, 0, 1))]], { cellDates: true });
+    const wb = L.XLSX.utils.book_new(); L.XLSX.utils.book_append_sheet(wb, ws, "Accounts");
+    const xf = path.join(L.WORK, "h5-ist.xlsx"); L.XLSX.writeFile(wb, xf);
+    await p.goto(base + "/w/admin/import");
+    await p.setInputFiles('input[type="file"]', xf);
+    await p.getByRole("button", { name: /Import 2 row/ }).click();
+    await p.getByText(/Import complete/).waitFor({ timeout: 30000 });
+    const got = ["H5 Excel 31 Mar", "H5 Excel 1 Jan"].map((n) => q(dbPath, "SELECT renewal_date d FROM accounts WHERE tenant_id = ? AND name = ?", tid, n)[0]?.d);
+    t.check(A, "browser in India: Excel date cells 31-Mar-2027 and 01-Jan-2028 are stored as those days", got[0] === "2027-03-31" && got[1] === "2028-01-01", got.join(", "));
+    const cf = path.join(L.WORK, "h5-ambiguous.csv");
+    fsm.writeFileSync(cf, "Account Name,Renewal Date\nH5 Ambiguous,03/04/2027\nH5 Clear,25/12/2027\n");
+    await p.goto(base + "/w/admin/import");
+    await p.setInputFiles('input[type="file"]', cf);
+    const btn = p.getByRole("button", { name: /Import 2 row/ });
+    await p.getByTestId("date-order").waitFor({ timeout: 10000 });
+    const disabledFirst = await btn.isDisabled();
+    await p.getByLabel("Date order in this file").selectOption("dmy");
+    const enabledAfter = await btn.isEnabled();
+    await btn.click();
+    await p.getByText(/Import complete/).waitFor({ timeout: 30000 });
+    const amb = q(dbPath, "SELECT renewal_date d FROM accounts WHERE tenant_id = ? AND name = 'H5 Ambiguous'", tid)[0]?.d;
+    const clear = q(dbPath, "SELECT renewal_date d FROM accounts WHERE tenant_id = ? AND name = 'H5 Clear'", tid)[0]?.d;
+    t.check(A, "an ambiguous date (03/04/2027) blocks the import until the user chooses the date order", disabledFirst && enabledAfter, `button disabled before choosing: ${disabledFirst}; enabled after: ${enabledAfter}`);
+    t.check(A, "with day-first chosen, 03/04/2027 is 3 April 2027 and 25/12/2027 is Christmas", amb === "2027-04-03" && clear === "2027-12-25", `${amb}, ${clear}`);
+    await browser.close();
+  } catch (e) { t.check(A, "browser date tests ran", false, e.message.slice(0, 200)); }
+  rw((d) => d.prepare("DELETE FROM accounts WHERE tenant_id = ? AND name LIKE 'H5 %'").run(tid));
 }
 
 // ---------------------------------------------------------------- H4: length limits on text

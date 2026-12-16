@@ -1,5 +1,6 @@
 import type { Status } from "@/lib/types";
 import { statusLabel } from "@/lib/status";
+import { APP_TIME_ZONE } from "@/lib/dates";
 
 export function StatusBadge({ status, score }: { status: Status | null; score?: number | null }) {
   const cls =
@@ -49,5 +50,5 @@ export function fmtDate(s: string | null | undefined) {
   const d = new Date(s.includes("T") || s.length <= 10 ? s : s.replace(" ", "T") + "Z");
   if (isNaN(d.getTime())) return s;
   return s.length <= 10 ? d.toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric", timeZone: "UTC" })
-    : d.toLocaleString("en-GB", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
+    : d.toLocaleString("en-GB", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: APP_TIME_ZONE }); // times in India time, wherever the server runs
 }

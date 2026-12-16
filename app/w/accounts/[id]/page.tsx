@@ -44,7 +44,7 @@ export default async function AccountDetail({ params, searchParams }: { params: 
   const { bus } = lookups(ctx.tenant.id);
   const manage = canManageAccounts(ctx);
   const staleCut = Date.now() - ctx.tenant.stale_days * 864e5;
-  const daysToRenewal = a.renewal_date ? Math.ceil((new Date(a.renewal_date).getTime() - Date.now()) / 864e5) : null;
+  const daysToRenewal = daysUntil(a.renewal_date);
   const owners = assignableOwners(ctx);
   if (a.owner_id && !owners.some((o) => o.id === a.owner_id)) owners.push({ id: a.owner_id, name: a.owner_name ?? `#${a.owner_id}`, email: "" });
   const parents = manage ? parentOptions(ctx, a.id) : [];

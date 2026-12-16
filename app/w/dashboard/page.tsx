@@ -9,6 +9,7 @@ import type { Explain } from "@/lib/types";
 import { PageHeader, Empty, StatusBadge } from "@/components/ui";
 import { familyStats } from "@/lib/hierarchy";
 import { PrintButton } from "@/components/print-button";
+import { APP_TIME_ZONE, daysBetween, todayIn } from "@/lib/dates";
 import {
   Bars, Donut, Legend, ScoreLine, ShareBar, StackedColumns, StackedRows, TableView,
   STATUS_COLOR, STATUS_KEYS, STATUS_NAME, emptyCounts, type StatusCounts, type StatusKey,
@@ -38,8 +39,8 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   const rows = scopedAccounts(ctx, buSel ? { bu: buSel } : {}); // same visibility rules as Accounts
   const key = (s: string | null): StatusKey => (s as StatusKey) ?? "none";
   const now = new Date();
-  const today = now.toISOString().slice(0, 10);
-  const generated = now.toLocaleString("en-GB", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", timeZoneName: "short" });
+  const today = todayIn(); // calendar date in India, not UTC
+  const generated = now.toLocaleString("en-GB", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", timeZoneName: "short", timeZone: APP_TIME_ZONE });
   const buName = buSel === "none" ? "No unit" : bus.find((b) => String(b.id) === buSel)?.name;
 
   // 1 · Portfolio health distribution (+ ARR share when the tenant tracks ARR)
@@ -73,7 +74,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   let overdue = 0, noDate = 0;
   for (const r of rows) {
     if (!r.renewal_date) { noDate++; continue; }
-    const days = Math.round((Date.parse(r.renewal_date) - Date.parse(today)) / 864e5);
+    const days = daysBetween(today, r.renewal_date);
     if (days < 0) { overdue++; continue; }
     const b = buckets.find((x) => days >= x.min && days <= x.max)!;
     b.counts[key(r.status)]++; b.arr += arrOf(r.id);
@@ -81,7 +82,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   const atRisk90 = buckets.slice(0, 3).reduce((s, b) => s + b.counts.red + b.counts.yellow, 0);
   const atRiskArr90 = arrMetric ? rows.filter((r) => {
     if (!r.renewal_date || (r.status !== "red" && r.status !== "yellow")) return false;
-    const d = Math.round((Date.parse(r.renewal_date) - Date.parse(today)) / 864e5);
+    const d = daysBetween(today, r.renewal_date);
     return d >= 0 && d <= 90;
   }).reduce((s, r) => s + arrOf(r.id), 0) : 0;
 

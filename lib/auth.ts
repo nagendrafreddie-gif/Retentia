@@ -9,6 +9,7 @@ import {
   markerCookieOptions, sessionCookieOptions,
 } from "./session-config";
 import { isStrongPassword } from "./password-policy";
+import { ensureDailyRenewalCountdown } from "./renewal-sync";
 import type { Tenant, User } from "./types";
 
 /** NULL = fully signed in; otherwise the step the user must finish before anything else works. */
@@ -139,6 +140,7 @@ export async function getCtx(): Promise<Ctx | null> {
     tenant = db().prepare("SELECT * FROM tenants WHERE id = ?").get(user.tenant_id) as Tenant | null;
     if (!tenant || tenant.status !== "active") return null; // suspended tenants are locked out
   }
+  if (tenant) ensureDailyRenewalCountdown(tenant.id); // first request of the India day counts renewals down
   return {
     user, token, isSuper, tenant, impersonating,
     isAdmin: impersonating || (!isSuper && !!user.is_company_admin),

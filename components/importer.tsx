@@ -7,11 +7,13 @@ import { createMetricAction } from "@/app/actions/config";
 import { createLookupAction } from "@/app/actions/org";
 import { MetricFields, type MetricFormDefaults } from "./metric-form";
 import { FORMAT_LABEL } from "@/lib/metric-utils";
+import { excelSerialToIso, parseCalendarDate, type DateOrder } from "@/lib/dates";
 import type { Metric, MetricFormat } from "@/lib/types";
 
 interface M { id: number; name: string; format: MetricFormat }
 interface Opt { id: number; name: string; email?: string }
-type Cell = { v: unknown; w?: string };
+/** v: value, w: text as shown in the spreadsheet, d: calendar date (YYYY-MM-DD) for a date-formatted cell */
+type Cell = { v: unknown; w?: string; d?: string };
 type Target = "" | "name" | "owner" | "bu" | "renewal" | "parent" | "segment" | `m:${number}`;
 
 const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
@@ -27,6 +29,12 @@ function guessTarget(header: string, metrics: M[]): Target {
   if (["businessunit", "internalbusinessunit", "bu", "team", "region", "pod"].includes(h)) return "bu";
   if (["renewaldate", "renewal", "contractend", "contractenddate"].includes(h)) return "renewal";
   return "";
+}
+
+/** Renewal cell as text for the server: an Excel date cell as YYYY-MM-DD, anything else as typed. */
+function renewalText(c: Cell | undefined): string | null {
+  if (!c || c.v == null || String(c.v).trim() === "") return null;
+  return c.d ?? String(c.v).trim();
 }
 
 function guessMetric(header: string, values: Cell[]): MetricFormDefaults {
@@ -71,6 +79,7 @@ export function Importer({ metrics: initialMetrics, users, bus: initialBus }: { 
   const [createErr, setCreateErr] = useState("");
   const [result, setResult] = useState<ImportResult | null>(null);
   const [parseErr, setParseErr] = useState("");
+  const [dateOrder, setDateOrder] = useState<DateOrder | "">("");
   const [pending, start] = useTransition();
   // pick up server-side changes (new units / metrics) after router.refresh()
   useEffect(() => setBus(initialBus), [initialBus]);
@@ -81,14 +90,18 @@ export function Importer({ metrics: initialMetrics, users, bus: initialBus }: { 
     const ref = ws["!ref"];
     if (!ref) { setHeaders([]); setRows([]); return; }
     const range = XLSX.utils.decode_range(ref);
+    const date1904 = !!book.Workbook?.WBProps?.date1904;
     const grid: Cell[][] = [];
     for (let r = range.s.r; r <= range.e.r; r++) {
       const row: Cell[] = [];
       for (let c = range.s.c; c <= range.e.c; c++) {
         const cell = ws[XLSX.utils.encode_cell({ r, c })] as XLSX.CellObject | undefined;
-        let v: unknown = cell?.v ?? null;
-        if (v instanceof Date) v = v.toISOString().slice(0, 10);
-        row.push({ v, w: cell?.w });
+        const v: unknown = cell?.v ?? null;
+        // a real Excel date is a day number: turn it into the calendar date it shows, with no time zone
+        // involved (the old local-time conversion saved dates a day early for users in India)
+        let d: string | undefined;
+        if (cell?.t === "n" && typeof v === "number" && cell.z && XLSX.SSF.is_date(cell.z)) d = excelSerialToIso(v + (date1904 ? 1462 : 0)) ?? undefined;
+        row.push({ v, w: cell?.w, d });
       }
       grid.push(row);
     }
@@ -99,6 +112,7 @@ export function Importer({ metrics: initialMetrics, users, bus: initialBus }: { 
     setRows(body);
     setMap(hdr.map((h) => guessTarget(h, ms)));
     setResult(null);
+    setDateOrder("");
   }
 
   async function onFile(f: File | undefined) {
@@ -106,7 +120,8 @@ export function Importer({ metrics: initialMetrics, users, bus: initialBus }: { 
     if (!f) return;
     try {
       const buf = await f.arrayBuffer();
-      const book = XLSX.read(buf, { type: "array", cellDates: true });
+      // dates stay day numbers (cellDates off); CSV text is kept as typed (raw) so 03/04/2027 is not guessed as US
+      const book = XLSX.read(buf, { type: "array", cellDates: false, cellNF: true, raw: /\.csv$/i.test(f.name) }); // cellNF: keep number formats to spot date cells
       setWb(book);
       setFileName(f.name);
       loadSheet(book, book.SheetNames[0]);
@@ -156,10 +171,7 @@ export function Importer({ metrics: initialMetrics, users, bus: initialBus }: { 
         const id = raw ? buFor(raw) : defaultBu;
         row.buId = id && id !== "-1" ? Number(id) : null;
       } else if (defaultBu) row.buId = Number(defaultBu);
-      if (renewalCol >= 0) {
-        const v = r[renewalCol]?.v;
-        row.renewal = v == null || String(v).trim() === "" ? null : String(v);
-      }
+      if (renewalCol >= 0) row.renewal = renewalText(r[renewalCol]);
       if (parentCol >= 0) { const v = String(r[parentCol]?.v ?? "").trim(); row.parentName = v || null; }
       if (segCol >= 0) { const v = String(r[segCol]?.v ?? "").trim(); row.childSegment = v || null; }
       map.forEach((t, i) => {
@@ -168,6 +180,23 @@ export function Importer({ metrics: initialMetrics, users, bus: initialBus }: { 
       return row;
     });
   }
+
+  // renewal dates: which ones could be read two ways, and which are not dates at all
+  const dateCheck = useMemo(() => {
+    const ambiguous: { line: number; text: string }[] = [], invalid: { line: number; text: string; error: string }[] = [];
+    const sample: { line: number; text: string; date: string }[] = [];
+    if (renewalCol >= 0) rows.forEach((r, i) => {
+      const text = renewalText(r[renewalCol]);
+      if (!text) return;
+      const p = parseCalendarDate(text, dateOrder || undefined);
+      if ("date" in p) { if (sample.length < 3) sample.push({ line: i + 2, text: r[renewalCol]?.w ?? text, date: p.date }); }
+      else if (p.ambiguous) ambiguous.push({ line: i + 2, text });
+      else invalid.push({ line: i + 2, text, error: p.error });
+    });
+    const everAmbiguous = renewalCol >= 0 && rows.some((r) => { const t = renewalText(r[renewalCol]); const p = t ? parseCalendarDate(t) : null; return !!p && "ambiguous" in p && !!p.ambiguous; });
+    return { ambiguous, invalid, sample, everAmbiguous };
+  }, [rows, renewalCol, dateOrder]);
+  const needsDateOrder = dateCheck.everAmbiguous && !dateOrder;
 
   const unmatchedOwners = ownerVals.filter((v) => !ownerFor(v));
   const unmatchedBus = buVals.filter((v) => !buFor(v) || buFor(v) === "-1");
@@ -293,8 +322,27 @@ export function Importer({ metrics: initialMetrics, users, bus: initialBus }: { 
           <p className="muted mb-3">Accounts are matched by name (case-insensitive): existing ones are updated, new ones created. Scores recalculate automatically.
             {parentCol >= 0 && " Rows with a Parent Account Name become Child accounts of that parent (it may be another row in this file); a new child with no owner inherits the parent's CSM."}</p>
           {nameCol < 0 && <p className="mb-2 text-sm text-rose-600">Map a column to Account Name to continue.</p>}
-          <button className="btn-primary" disabled={nameCol < 0 || pending || rows.length === 0} onClick={() => start(async () => {
-            const r = await importAccountsAction({ fileName, rows: build(), blankClears });
+          {dateCheck.everAmbiguous && (
+            <div className="mb-3 rounded-md border border-amber-300 bg-amber-50 p-3 text-sm" data-testid="date-order">
+              <p className="font-medium text-amber-900">Some renewal dates can be read two ways, e.g. row {(dateCheck.ambiguous[0] ?? { line: "?" }).line}: &quot;{dateCheck.ambiguous[0]?.text ?? "03/04/2027"}&quot;. How are dates written in this file?</p>
+              <select className="input mt-2 w-auto" value={dateOrder} onChange={(e) => setDateOrder(e.target.value as DateOrder | "")} aria-label="Date order in this file">
+                <option value="">Choose the date order…</option>
+                <option value="dmy">Day first: 03/04/2027 = 3 April 2027 (India, UK)</option>
+                <option value="mdy">Month first: 03/04/2027 = 4 March 2027 (US)</option>
+              </select>
+            </div>
+          )}
+          {dateCheck.sample.length > 0 && !needsDateOrder && (
+            <p className="mb-2 text-xs text-slate-500">Renewal dates will be saved exactly as these calendar dates: {dateCheck.sample.map((x) => `row ${x.line} "${x.text}" → ${x.date}`).join(" · ")}</p>
+          )}
+          {dateCheck.invalid.length > 0 && (
+            <div className="mb-3 rounded-md border border-rose-200 bg-rose-50 p-3 text-xs text-rose-800">
+              <p className="font-medium">{dateCheck.invalid.length} row(s) have a renewal date that is not a real date and will be skipped:</p>
+              <ul className="mt-1 list-disc pl-5">{dateCheck.invalid.slice(0, 10).map((x) => <li key={x.line}>Row {x.line}: {x.error}</li>)}</ul>
+            </div>
+          )}
+          <button className="btn-primary" disabled={nameCol < 0 || pending || rows.length === 0 || needsDateOrder} onClick={() => start(async () => {
+            const r = await importAccountsAction({ fileName, rows: build(), blankClears, dateOrder: dateOrder || undefined });
             setResult(r);
             router.refresh();
           })}>{pending ? "Importing…" : `Import ${rows.length} row(s)`}</button>

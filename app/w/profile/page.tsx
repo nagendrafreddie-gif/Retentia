@@ -7,6 +7,7 @@ import { AvatarPicker } from "@/components/avatar-picker";
 import { CountrySelect } from "@/components/country-select";
 import { changeOwnPasswordAction } from "@/app/actions/auth";
 import { updateOwnProfileAction } from "@/app/actions/profile";
+import { todayIn } from "@/lib/dates";
 
 export default async function Profile() {
   const ctx = await requireTenant();
@@ -16,7 +17,7 @@ export default async function Profile() {
      LEFT JOIN roles r ON r.id = u.role_id LEFT JOIN business_units b ON b.id = u.bu_id
      LEFT JOIN users m ON m.id = u.reports_to AND m.tenant_id = u.tenant_id WHERE u.id = ?`
   ).get(u.id) as { role: string | null; bu: string | null; manager: string | null; manager_email: string | null } | undefined;
-  const today = new Date().toISOString().slice(0, 10);
+  const today = todayIn();
 
   return (
     <div className="max-w-3xl space-y-6">

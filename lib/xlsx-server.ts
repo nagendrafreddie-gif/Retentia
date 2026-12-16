@@ -1,6 +1,7 @@
 import "server-only";
 import * as XLSX from "@e965/xlsx";
 import { csvSafe, excelSafe } from "./text-input";
+import { todayIn } from "./dates";
 
 export function xlsxResponse(sheets: Record<string, Record<string, unknown>[] | unknown[][]>, filename: string, headersFor?: Record<string, string[]>) {
   const wb = XLSX.utils.book_new();
@@ -31,5 +32,5 @@ export function csvResponse(rows: Record<string, unknown>[], filename: string) {
   });
 }
 
-export const stamp = () => new Date().toISOString().slice(0, 10);
+export const stamp = () => todayIn();
 export const safe = (s: string) => s.replace(/[^a-z0-9-]+/gi, "-").replace(/^-|-$/g, "").toLowerCase();

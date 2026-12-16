@@ -8,6 +8,7 @@ import type { Account, Metric } from "./types";
 import type { MetricLite } from "@/components/metric-input";
 import { statusFromParam } from "./status";
 import { buSubtreeSql, buTree } from "./bu";
+import { addDays, todayIn } from "./dates";
 
 export type AccountRow = Account & {
   owner_name: string | null; bu_name: string | null;
@@ -52,9 +53,9 @@ export function scopedAccounts(ctx: TenantCtx, f: AccountFilters = {}): AccountR
   else if (f.bu && Number(f.bu)) { const s = buSubtreeSql("a.bu_id", ctx.tenant.id, Number(f.bu)); where.push(s.sql); params.push(...s.params); }
   const rd = renewalDays(f.renewal);
   if (rd != null) {
-    const today = new Date().toISOString().slice(0, 10);
+    const today = todayIn(); // calendar date in India, not UTC
     where.push("a.renewal_date >= ? AND a.renewal_date <= ?");
-    params.push(today, new Date(Date.now() + rd * 864e5).toISOString().slice(0, 10));
+    params.push(today, addDays(today, rd));
   }
   if (f.role) { where.push("o.role_id = ?"); params.push(Number(f.role)); }
   const hasKids = "EXISTS (SELECT 1 FROM accounts c WHERE c.tenant_id = a.tenant_id AND c.parent_account_id = a.id)";

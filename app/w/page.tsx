@@ -3,6 +3,7 @@ import { requireTenant } from "@/lib/auth";
 import { scopedAccounts } from "@/lib/queries";
 import { buTree } from "@/lib/bu";
 import { PageHeader, StatusBadge, Empty, fmtDate } from "@/components/ui";
+import { addDays, todayIn } from "@/lib/dates";
 
 export default async function Overview() {
   const ctx = await requireTenant();
@@ -11,9 +12,9 @@ export default async function Overview() {
   rows.forEach((r) => (r.status ? c[r.status]++ : c.none++));
   const scored = rows.filter((r) => r.score != null);
   const avg = scored.length ? Math.round(scored.reduce((s, r) => s + (r.score ?? 0), 0) / scored.length) : null;
-  const today = new Date().toISOString().slice(0, 10);
+  const today = todayIn(); // calendar date in India, not UTC
   const win = ctx.tenant.renewal_window_days;
-  const horizon = new Date(Date.now() + win * 864e5).toISOString().slice(0, 10);
+  const horizon = addDays(today, win);
   const renewals = rows.filter((r) => r.renewal_date && r.renewal_date >= today && r.renewal_date <= horizon);
   const atRiskRenewals = renewals.filter((r) => r.status === "red" || r.status === "yellow");
   const risks = rows.filter((r) => r.status === "red" || r.status === "yellow").slice(0, 10);

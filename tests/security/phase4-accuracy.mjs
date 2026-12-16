@@ -163,7 +163,7 @@ export async function phase4(base, dbPath, S) {
   t.check("Scoring", "changing a rule rescores accounts immediately (no manual recalc)", q(dbPath, "SELECT score FROM accounts WHERE id = ?", acc)[0].score === 100, "value 1e308 -> rule doesn't fire -> 100");
 
   // ---- IMPORT ACCURACY
-  const imp = async (rows, blankClears = false) => (await A.action("importAccountsAction", [{ fileName: "accuracy.csv", blankClears, rows }])).result;
+  const imp = async (rows, blankClears = false, dateOrder) => (await A.action("importAccountsAction", [{ fileName: "accuracy.csv", blankClears, rows, dateOrder }])).result;
   const acct = (name) => q(dbPath, "SELECT * FROM accounts WHERE tenant_id = ? AND name = ? COLLATE NOCASE", T, name);
   const val = (name, m) => q(dbPath, "SELECT v.value_num n, v.value_text t FROM metric_values v JOIN accounts a ON a.id = v.account_id WHERE a.tenant_id = ? AND a.name = ? COLLATE NOCASE AND v.metric_id = ?", T, name, m)[0];
   r = await imp([{ name: "Maple Robotics", renewal: "2027-03-31", metrics: { [P]: { v: 55 }, [K]: { v: "Gold" } } }, { name: "Willow Bank", metrics: { [P]: { v: 20 } } }]);
@@ -189,12 +189,18 @@ export async function phase4(base, dbPath, S) {
   t.check("Import", "accounting negative '(500)' is refused (not silently stored)", val("Paren Co", C) === undefined && (r.errors ?? []).length > 0, JSON.stringify(r.errors));
   // dates
   const ren = (name) => acct(name)[0]?.renewal_date ?? null;
-  for (const [label, input, want] of [["ISO 2027-03-31", "2027-03-31", "2027-03-31"], ["Excel date cell (2027-03-31T00:00:00 local)", new Date(2027, 2, 31).toString(), "2027-03-31"], ["'March 31, 2027'", "March 31, 2027", "2027-03-31"], ["US '03/04/2027' (4 March)", "03/04/2027", "2027-03-04"]]) {
+  for (const [label, input, want] of [["ISO 2027-03-31", "2027-03-31", "2027-03-31"], ["Excel date cell (2027-03-31T00:00:00 local)", new Date(2027, 2, 31).toString(), "2027-03-31"], ["'March 31, 2027'", "March 31, 2027", "2027-03-31"]]) {
     r = await imp([{ name: `Date ${label}`, renewal: input, metrics: {} }]);
     t.finding("Import", `date ${label} is stored as ${want}`, ren(`Date ${label}`) === want, `stored ${ren(`Date ${label}`)} ${(r.errors ?? []).join(" ")}`);
   }
+  // day/month order: clear dates are read either way, ambiguous ones only with the order chosen in the preview
   r = await imp([{ name: "Date UK", renewal: "31/03/2027", metrics: {} }]);
-  t.check("Import", "UK date '31/03/2027' is refused rather than guessed", acct("Date UK").length === 0 && (r.errors ?? []).length === 1, JSON.stringify(r.errors));
+  t.check("Import", "India/UK date '31/03/2027' (no month 31, so not ambiguous) is stored as 2027-03-31", ren("Date UK") === "2027-03-31", JSON.stringify(r.errors));
+  r = await imp([{ name: "Date Ambiguous", renewal: "03/04/2027", metrics: {} }]);
+  t.check("Import", "'03/04/2027' with no date order chosen is refused as ambiguous, not guessed", acct("Date Ambiguous").length === 0 && /ambiguous/.test((r.errors ?? []).join(" ")), JSON.stringify(r.errors));
+  await imp([{ name: "Date Day First", renewal: "03/04/2027", metrics: {} }], false, "dmy");
+  await imp([{ name: "Date Month First", renewal: "03/04/2027", metrics: {} }], false, "mdy");
+  t.check("Import", "'03/04/2027' is 3 April with day-first chosen and 4 March with month-first", ren("Date Day First") === "2027-04-03" && ren("Date Month First") === "2027-03-04", `${ren("Date Day First")} / ${ren("Date Month First")}`);
   r = await imp([{ name: "Date Feb30", renewal: "2027-02-30", metrics: {} }]);
   t.finding("Import", "impossible date 2027-02-30 is refused", acct("Date Feb30").length === 0, `stored ${ren("Date Feb30")}`);
   // ---- the real importer in a real browser: an .xlsx with a genuine Excel date cell, users in India and in London
@@ -236,7 +242,6 @@ export async function phase4(base, dbPath, S) {
       t.finding("Import", "CSV upload (browser in India): 2027-03-31, 03/31/2027, 31-Mar-2027 and 'March 31, 2027' all store 2027-03-31", got.every((x) => x.endsWith("2027-03-31")), got.join(", "));
     }    await browser.close();
   } catch (e) { t.check("Import", "browser date import test ran", false, e.message.slice(0, 300)); }
-  t.finding("Import", "'03/04/2027' is ambiguous (US 4 March vs UK 3 April) and is flagged", false, `silently read as ${ren("Date US '03/04/2027' (4 March)")} (US order); a UK/India customer meaning 3 April gets the wrong renewal date`);
 
   // ---- explanation always matches the score (every account in this test database)
   const sw = sweep(dbPath);
