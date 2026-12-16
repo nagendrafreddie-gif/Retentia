@@ -8,6 +8,7 @@ import { audit } from "@/lib/audit";
 import { PASSWORD_POLICY_MESSAGE, passwordPolicyError } from "@/lib/password-policy";
 import { applyStarterConfig } from "@/lib/tenant-setup";
 import { purgeTenant } from "@/lib/retention";
+import { planSeatError } from "@/lib/plans";
 import type { ActionResult, Tenant, User } from "@/lib/types";
 
 const str = (fd: FormData, k: string) => String(fd.get(k) ?? "").trim();
@@ -31,8 +32,9 @@ export async function createTenantAction(_: ActionResult, fd: FormData): Promise
   const ctx = await requireSuper();
   const name = str(fd, "name");
   const plan = str(fd, "plan_tier") || "Starter";
-  const seats = seatLimit(str(fd, "seat_limit") || "10");
+  const seats = seatLimit(str(fd, "seat_limit") || "1");
   if (typeof seats === "string") return { error: seats };
+  { const e = planSeatError(plan, seats); if (e) return { error: e }; }
   const retention = retentionDays(str(fd, "retention_days"));
   if (typeof retention === "string") return { error: retention };
   const adminName = str(fd, "admin_name");
@@ -69,6 +71,8 @@ export async function updateTenantAction(tenantId: number, _: ActionResult, fd: 
   const plan = str(fd, "plan_tier") || t.plan_tier;
   const seats = str(fd, "seat_limit") ? seatLimit(str(fd, "seat_limit")) : t.seat_limit;
   if (typeof seats === "string") return { error: seats };
+  // OBS-0007: seats must fit the tier (checked when either changes, so an old company can still be renamed)
+  if (plan !== t.plan_tier || seats !== t.seat_limit) { const e = planSeatError(plan, seats); if (e) return { error: e }; }
   const retention = fd.has("retention_days") ? retentionDays(str(fd, "retention_days")) : t.retention_days;
   if (typeof retention === "string") return { error: retention };
   db().prepare("UPDATE tenants SET name = ?, plan_tier = ?, seat_limit = ?, retention_days = ? WHERE id = ?").run(name, plan, seats, retention, tenantId);
@@ -77,6 +81,9 @@ export async function updateTenantAction(tenantId: number, _: ActionResult, fd: 
     to: { name, plan, seats, retention_days: retention },
   }, { tenantId });
   revalidatePath("/platform", "layout");
+  // a downgrade is allowed even below the seats in use (downsizing); say what it means
+  const used = activeSeats(tenantId);
+  if (used > seats) return { ok: `Saved. ${used} users are active but the limit is now ${seats}: no one new can be added or re-enabled until enough are disabled or deleted.` };
   return { ok: "Saved." };
 }
 

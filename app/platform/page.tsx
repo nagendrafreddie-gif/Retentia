@@ -5,6 +5,7 @@ import { ActionForm, PasswordInput, Submit } from "@/components/forms";
 import { createTenantAction } from "@/app/actions/platform";
 import type { Tenant } from "@/lib/types";
 import { PLAN_TIERS } from "@/lib/constants";
+import { PlanSeatFields } from "@/components/plan-seat-fields";
 import { deletionDue } from "@/lib/retention";
 
 
@@ -31,9 +32,7 @@ export default async function PlatformHome({ searchParams }: { searchParams: Pro
         <h2 className="h2 mb-3">Onboard a new company</h2>
         <ActionForm action={createTenantAction} resetOnSuccess className="grid grid-cols-1 gap-3 md:grid-cols-6">
           <div className="md:col-span-2"><label className="label">Company name</label><input name="name" required className="input" /></div>
-          <div><label className="label">Plan tier</label>
-            <select name="plan_tier" className="input">{PLAN_TIERS.map((p) => <option key={p}>{p}</option>)}</select></div>
-          <div><label className="label">Seat limit</label><input name="seat_limit" type="number" min={1} defaultValue={10} className="input" required /></div>
+          <PlanSeatFields plans={PLAN_TIERS} plan="Starter" seats={1} idPrefix="new" />
           <div className="md:col-span-2"><label className="label" htmlFor="new-retention">Delete data after suspended for (days)</label>
             <input id="new-retention" name="retention_days" type="number" min={1} max={3650} defaultValue={30} className="input" />
             <p className="mt-1 text-xs text-slate-500">As agreed with the client. Blank = keep until you delete it.</p></div>

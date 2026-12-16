@@ -8,6 +8,7 @@ import {
   setCompanyAdminFlagAction, setTenantStatusAction, updateTenantAction, deleteTenantNowAction,
 } from "@/app/actions/platform";
 import { PLAN_TIERS } from "@/lib/constants";
+import { PlanSeatFields } from "@/components/plan-seat-fields";
 import { deletionDue } from "@/lib/retention";
 import type { Tenant, User } from "@/lib/types";
 
@@ -56,11 +57,10 @@ export default async function TenantDetail({ params }: { params: Promise<{ id: s
         <h2 className="h2 mb-3">Company profile &amp; plan</h2>
         <ActionForm action={updateTenantAction.bind(null, id)} className="grid grid-cols-1 gap-3 md:grid-cols-5">
           <div className="md:col-span-2"><label className="label">Company name</label><input name="name" defaultValue={t.name} className="input" required /></div>
-          <div><label className="label">Plan tier</label>
-            <select name="plan_tier" defaultValue={t.plan_tier} className="input">{plans.map((p) => <option key={p}>{p}</option>)}</select></div>
+          <PlanSeatFields plans={plans} plan={t.plan_tier} seats={t.seat_limit} seatsUsed={seatsUsed} idPrefix="t" />
           <div><label className="label" htmlFor="retention">Delete after suspended (days)</label>
             <input id="retention" name="retention_days" type="number" min={1} max={3650} defaultValue={t.retention_days ?? ""} placeholder="keep" className="input" /></div>
-          <div><label className="label">Seat limit (used: {seatsUsed})</label><input name="seat_limit" type="number" min={1} defaultValue={t.seat_limit} className="input" required /></div>
+
           <div className="md:col-span-5"><Submit>Save</Submit></div>
         </ActionForm>
       </div>

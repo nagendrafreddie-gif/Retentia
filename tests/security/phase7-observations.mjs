@@ -31,6 +31,7 @@ export async function phase7(base, dbPath, S) {
     await obs0014AutoFilters(t, base, S, page);
     await obs0007EditAdmin(t, base, dbPath, S);
     await obs0009Retention(t, base, dbPath, S);
+    await obs0007PlanTiers(t, base, dbPath, page);
     await obs0001Recovery(t, base, dbPath); // last: it changes the Super Admin's password and authenticator
   } finally {
     await browser.close();
@@ -327,4 +328,43 @@ async function obs0009Retention(t, base, dbPath, S) {
   t.check(A, "the manual deletion is in the Platform Audit Log and survives the company",
     q(dbPath, "SELECT 1 FROM audit_log WHERE action = 'tenant.purge.manual' AND tenant_id IS NULL AND details LIKE '%Retain Co%'").length === 1);
   fs.rmSync(other, { force: true });
+}
+
+// ---------------------------------------------------------------- OBS-0007: plan tiers set the seat range; downgrades allowed
+async function obs0007PlanTiers(t, base, dbPath, page) {
+  const A = "OBS-0007 plan tiers";
+  const sa = await Client.login(base, SA_EMAIL);
+  let n = 0;
+  const create = (plan, seats) => sa.action("createTenantAction", [null, fd({ name: `Tier Co ${plan} ${seats}`, plan_tier: plan, seat_limit: String(seats), admin_name: "T", admin_email: `tier${++n}@tier.demo` })], { page: "/platform" });
+  const cases = [["Starter", 1, true], ["Starter", 9, true], ["Starter", 10, false], ["Growth", 9, false], ["Growth", 10, true], ["Growth", 99, true], ["Growth", 100, false], ["Enterprise", 99, false], ["Enterprise", 100, true]];
+  const got = [];
+  for (const [plan, seats, ok] of cases) { const r = await create(plan, seats); got.push(`${plan} ${seats}: ${r.result?.ok ? "ok" : r.result?.error}`); if (!!r.result?.ok !== ok) got.push("  ^ WRONG"); }
+  t.check(A, "Starter takes 1-9 seats, Growth 10-99, Enterprise 100 or more", !got.some((x) => x.includes("WRONG")), got.join(" | "));
+
+  // the form moves the seat limit to the tier's minimum
+  const p = await page(SA_EMAIL);
+  await p.goto(base + "/platform");
+  const seen = {};
+  for (const tier of ["Growth", "Enterprise", "Starter"]) {
+    await p.selectOption("#new-tier", tier);
+    seen[tier] = [await p.inputValue("#new-seats"), await p.getAttribute("#new-seats", "min"), await p.getAttribute("#new-seats", "max")];
+  }
+  t.check(A, "picking a tier sets the seat limit to that tier's minimum (and its allowed range)",
+    JSON.stringify(seen) === JSON.stringify({ Growth: ["10", "10", "99"], Enterprise: ["100", "100", "100000"], Starter: ["1", "1", "9"] }), seen);
+
+  // downgrade below the seats in use is allowed, with a clear message; new users are then blocked
+  const G = q(dbPath, "SELECT id FROM tenants WHERE name = 'Tier Co Growth 10'")[0].id;
+  for (const e of ["two@tier.demo", "three@tier.demo"]) await sa.action("createCompanyAdminAction", [G, null, fd({ name: e, email: e })], { page: `/platform/tenants/${G}` });
+  const upd = (plan, seats, name = "Tier Co Growth 10") => sa.action("updateTenantAction", [G, null, fd({ name, plan_tier: plan, seat_limit: String(seats) })], { page: `/platform/tenants/${G}` });
+  let r = await upd("Starter", 2);
+  const row = q(dbPath, "SELECT plan_tier, seat_limit FROM tenants WHERE id = ?", G)[0];
+  t.check(A, "downgrading below the seats in use is allowed and says what it means", row.plan_tier === "Starter" && row.seat_limit === 2 && /3 users are active/.test(r.result?.ok ?? ""), r.result);
+  r = await sa.action("createCompanyAdminAction", [G, null, fd({ name: "four", email: "four@tier.demo" })], { page: `/platform/tenants/${G}` });
+  t.check(A, "after the downgrade no one new can be added until seats drop", /Seat limit reached/.test(r.result?.error ?? ""), r.result);
+  r = await upd("Growth", 5);
+  t.check(A, "a seat limit outside the tier is refused on the company page too", /Seat limit for Growth must be 10/.test(r.result?.error ?? ""), r.result);
+  // an older company whose seats don't fit its tier can still be renamed without touching seats
+  const rw = new Database(dbPath); rw.prepare("UPDATE tenants SET plan_tier = 'Starter', seat_limit = 10 WHERE id = ?").run(G); rw.close();
+  r = await upd("Starter", 10, "Tier Co Renamed");
+  t.check(A, "an older company outside its tier range can still be renamed", !!r.result?.ok && q(dbPath, "SELECT name FROM tenants WHERE id = ?", G)[0].name === "Tier Co Renamed", r.result);
 }

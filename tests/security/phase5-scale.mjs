@@ -24,7 +24,7 @@ const dbPath = freshDbPath("scale");
 // ---------------------------------------------------------------- 1. create schema + a template company through the app
 let srv = await startServer(dbPath, PORT, { SUPERADMIN_PASSWORD: PW });
 let sa = await Client.login(srv.base, "superadmin@platform.io");
-await sa.action("createTenantAction", [null, fd({ name: "Template Co", seat_limit: "20", admin_name: "T", admin_email: "admin@template.demo", admin_password: PW })]);
+await sa.action("createTenantAction", [null, fd({ name: "Template Co", plan_tier: "Growth", seat_limit: "20", admin_name: "T", admin_email: "admin@template.demo", admin_password: PW })]);
 await srv.stop();
 
 // ---------------------------------------------------------------- 2. bulk seed (test fixture: direct SQL is the only practical way to create 50k rows)
