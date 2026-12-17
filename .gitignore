@@ -14,7 +14,8 @@ data/*
 *.sqlite3
 backups/
 .backup-*/
-uploads/
+/uploads/
+# uploaded files live in data/uploads (covered by data/*); app/uploads holds the photo route and must be committed
 
 # secrets
 .env
