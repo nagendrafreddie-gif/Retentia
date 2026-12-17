@@ -5,7 +5,7 @@
 # Retentia User Guide & Role-Based Playbook
 
 > **Audience:** Client Admins, Customer Success Managers (CSMs), and CS / Revenue leaders at organizations using Retentia
-> **Applies to:** the Retentia customer workspace (`/w`) · Edition 1.2 · December 2026 (adds customer Parent / Child account hierarchies with family roll-ups; 1.1 added the Dashboard, Amber status naming, internal business-unit hierarchies, country fields and profile photos)
+> **Applies to:** the Retentia customer workspace (`/w`) · Edition 1.3 · 17 December 2026 (adds: choosing your own password at first sign-in, sign-in lockout, red * on required fields, filters that apply on their own, reassigning several accounts at once, transfer vs. delete user, and safer imports: duplicate names, date order, number ranges, India-time dates. 1.2 added customer Parent / Child hierarchies; 1.1 the Dashboard, Amber naming, internal business-unit hierarchies, country fields and profile photos.) Section 5.4 lists what changed.
 > **Example workspace:** every screenshot and number comes from *Northstar Cloud*, a fictional demo company with 12 accounts. All names, companies and e-mail addresses (`@northstar.demo`) are fictional.
 
 ## About this guide
@@ -42,7 +42,7 @@ A rule can also *flag* an account Amber or Red regardless of its score. Part 3 e
 | Accounts | Account directory with customer Parent / Child families, filters, export, account detail pages | Everyone |
 | Digest & Action Report | Weekly (or daily/monthly) list of risks, score drops, renewals and stale data | Everyone |
 | Import Excel / CSV | Upload and map spreadsheets | Client Admins |
-| Users & Access | Add users, reporting lines, extra access, offboarding | Client Admins |
+| Users & Access | Add users, reporting lines, extra access, transfer and delete users | Client Admins |
 | Roles & Business Units | Your own job titles and teams | Client Admins |
 | Metric Registry | The signals your organization tracks | Client Admins |
 | Health Rules | The rules that deduct or add points and raise flags | Client Admins |
@@ -50,18 +50,24 @@ A rule can also *flag* an account Amber or Red regardless of its score. Part 3 e
 | Company Audit Log | Every change made in your workspace | Client Admins |
 | My profile | Your photo or avatar, personal & employment details, and password | Everyone |
 
+**Required fields** are marked with a red **\*** on every form, so you can see what must be filled in before you save.
+
 Across the top of every page, the **header bar** shows your name, designation (or role), a country badge such as *US* or *DE* when you have set one, and your round profile picture. Select the picture to open **My profile** (section 1.4).
 
 ## Part 1 — Getting Started & Security
 
 ### 1.1 First-time sign-in
 
-Retentia does not send invitation e-mails. Your Client Admin creates your user and gives you two things: your **work e-mail address** (your username) and a **temporary password**.
+Retentia does not send invitation e-mails. Your Client Admin creates your user and gives you two things: your **work e-mail address** (your username) and a **temporary password**. The temporary password works **once**.
 
 1. Open the Retentia address your company uses and go to the sign-in page.
 2. Enter your e-mail and temporary password, then select **Sign in**.
-3. You land on **Overview**, already filtered to the accounts you are allowed to see.
-4. Open **My profile** (bottom of the sidebar) and change your temporary password straight away (section 1.2).
+3. Retentia shows **Choose your password**. Type a new password that meets the rules in section 1.2, type it again in **Confirm new password**, and continue. It must be different from the temporary password. Nothing else in Retentia opens until you have done this.
+4. You land on **Overview**, already filtered to the accounts you are allowed to see.
+
+The same happens whenever your Client Admin resets your password: the new temporary password works once, then you choose your own.
+
+![Choose your password: shown after signing in with a temporary password](screenshots/admin/31-set-password.png)
 
 ![Retentia sign-in page](screenshots/workspace/01-sign-in.png)
 
@@ -72,10 +78,15 @@ If sign-in fails, Retentia shows an error above the form. The most common causes
 | E-mail or password not accepted | Typo, or the temporary password was reset again | Re-type it; ask your Client Admin for a new temporary password |
 | *This user is disabled. Contact your company admin.* | Your user was disabled (for example after a role change) | Ask your Client Admin to re-enable you |
 | *Your company workspace is suspended. Contact the platform owner.* | Your organization's workspace is paused | Your Client Admin should contact Retentia support |
+| *Too many failed sign-in attempts. For your security, sign-in is paused for 15 minutes…* | 5 wrong passwords in a row for your e-mail | Wait 15 minutes and try again with the right password, or ask your Client Admin to reset it |
+| *The two passwords do not match.* (Choose your password) | The confirmation differs from the new password | Type the same password twice |
+| *Choose a password different from the one you were given.* | You re-typed the temporary password | Pick your own password |
+
+Every sign-in, failed sign-in and lock is recorded in your company's audit log with the time, IP address and browser, so your Client Admin can see if someone tried to guess a password.
 
 ### 1.2 Password rules
 
-Every password set in Retentia (your own, a new user's, or a reset) must meet all four rules:
+Every password set in Retentia (your own, a new user's, or a reset) must meet all four rules. Passwords that appeared in older Retentia guides are refused.
 
 | Rule | Example that fails | Example that passes |
 |---|---|---|
@@ -212,7 +223,7 @@ Example from Northstar Cloud: Maya Chen (CEO) → Daniel Brooks (VP of Customer 
 
 1. Open **Users & Access**. The subtitle shows seats used against your plan (for example *6 of 25 seats used (Growth plan)*).
 2. Under **Add user**, enter Name and work Email, and pick a Role, a Business Unit and **Reports to**. Optionally add their **Designation** and **Location / Country** (users can also set these themselves on My profile).
-3. Leave **Password** blank to generate a compliant temporary password, or type one that meets the password rules.
+3. Leave **Password** blank to generate a compliant temporary password, or type one that meets the password rules. Either way it works once: the person chooses their own at their first sign-in.
 4. Tick **Company Admin** only for people who manage the workspace.
 5. Select **Add user**. The confirmation shows the user's e-mail and, if generated, the temporary password. Share it with the person securely (not in a group chat).
 
@@ -231,13 +242,55 @@ Select a name to open the user detail page.
 | Change role, unit or manager | Edit **Profile & reporting line**, then **Save** | Retentia blocks a manager change that would create a loop |
 | Set designation or country | Edit **Designation** and **Location / Country** in **Profile & reporting line**, then **Save** | Shown in that user's header bar and on the hierarchy (country code badge) |
 | Cover a colleague on leave | **Additional access**: select their business unit or specific accounts (Ctrl/Cmd for several) and **Save additional access** | Granting a parent unit also covers all of its sub-units. Remove it when they return |
-| Reset a password | **Reset password** | A new temporary password is shown once, to you |
+| Reset a password | **Reset password** | A new temporary password is shown once, to you; it works once and the person then chooses their own |
 | Pause a user | **Disable (no transfer)** | Their accounts stay assigned to them; you cannot disable yourself |
-| Offboard a user | **Offboarding: Transfer / Reassign Book & Direct Reports**: pick a successor, keep *Also move additional access* and *Disable … afterwards* ticked, then **Transfer & offboard** | Moves every owned account and direct report in one step; recorded in the Company Audit Log |
+| Hand over a book (promotion, team or project move, leave, training, exit) | **Transfer accounts & direct reports** (below) | Moves every owned account and direct report in one step. Never deletes anyone |
+| Remove a person for good | **Delete user** (below), only after a transfer | Needs a reason; a backup is taken first |
 
 ![User detail: designation and country set by the Client Admin](screenshots/workspace/41-user-country.png)
 
-> **Seat tip:** disabled users do not count towards your seat limit. If you hit the limit, disable leavers or ask your Retentia contact about your plan.
+#### Transfer accounts & direct reports
+
+Use **Transfer** whenever someone's book has to move: a promotion, a move to another team or project, leave, training, or before they leave the company. Transfer never deletes the person.
+
+1. Open the person on **Users & Access** and scroll to **Transfer accounts & direct reports**. The card says how many accounts and direct reports they have.
+2. In **Transfer to**, pick the person who takes over. Anyone active can receive. Their **reporting manager** is listed first, marked *(reporting manager)*, as the fallback when no one else can take them yet; Retentia never picks it for you.
+3. Keep **Also move additional access** ticked to hand over their extra units and accounts too. Tick **Disable {name} afterwards** only if the person should no longer sign in (it is off by default, because after a promotion or a team move they keep working).
+4. Select **Transfer**. Retentia confirms *Transferred N account(s) and M direct report(s) to {name}.* and records it in the Company Audit Log.
+
+![Transfer: the reporting manager is listed first as a fallback, Disable is off. Below, Delete user waits until the transfer is done](screenshots/workspace/56-user-transfer.png)
+
+#### Delete user
+
+Delete a user only when the person should disappear from Retentia, for example after they leave. Retentia makes sure nothing is left without an owner:
+
+- **Transfer first.** While the person still owns accounts or has direct reports, the card says so and offers no delete button.
+- **Reason.** Choose one: *Promotion, Transfer, Assigned a different project, Employee exit, Leave* or *Other* (then describe it in **Details**).
+- **Confirm.** Type the person's e-mail address exactly, then select **Delete user**.
+- You cannot delete yourself or the last active Company Admin.
+
+Retentia first takes a backup, then removes the person and their sign-in e-mail. Their profile photo is deleted. The audit log keeps their actions, shown as *deleted user ({name})*, and records the reason. This cannot be undone from the app; ask your Retentia contact if a deletion was a mistake.
+
+![Delete user after the transfer: reason and the typed e-mail confirmation](screenshots/workspace/57-user-delete.png)
+
+![Users & Access confirms the deletion](screenshots/workspace/58-user-deleted.png)
+
+> **Seat tip:** disabled users do not count towards your seat limit, and deleted users are gone. If you hit the limit, disable or delete leavers or ask your Retentia contact about your plan. If your plan was reduced below the number of active users, nobody is switched off, but you cannot add or re-enable users until you are back under the limit.
+
+#### Reassign several accounts at once (restructuring, downsizing)
+
+On **Accounts**, Client Admins and leaders see a tick box on every row and a tick-all box in the header.
+
+1. Filter the list if it helps (for example **Owner** = the person whose accounts move).
+2. Tick the accounts to move. The bar above the table shows *N selected*.
+3. Choose the **New owner…**. Keep **Also move their child accounts that had the same owner** ticked to move a Parent's children with it (children with a different, exception CSM stay where they are).
+4. Select **Reassign**. Retentia confirms *Reassigned N account(s) to {name}.* and writes one audit entry per account (*… (bulk reassignment)*).
+
+The same rules apply as when you edit one account: leaders can only pick owners in their own team, and only accounts in their view can be moved.
+
+![Three of Sofia's accounts ticked, new owner Jordan Lee](screenshots/workspace/53-bulk-reassign-bar.png)
+
+![After Reassign: the confirmation, and the list now shows Sofia's remaining accounts](screenshots/workspace/54-bulk-reassign-done.png)
 
 ### 2.3 Your metrics and health rules (read before your first upload)
 
@@ -253,7 +306,7 @@ The **Metric Registry** lists the signals your organization tracks. Each metric 
 
 ![Health Rules: rule builder and Northstar Cloud's six active rules](screenshots/workspace/08-health-rules.png)
 
-**Scoring & Schedule** sets the score bands and report timing. Saving recalculates every account immediately.
+**Scoring & Schedule** sets the score bands and report timing. Saving recalculates every account immediately (very large workspaces, 2,000 accounts or more, are recalculated in the background within a minute, and Retentia says so).
 
 ![Scoring & Schedule settings](screenshots/workspace/09-scoring-schedule.png)
 
@@ -289,10 +342,10 @@ The Northstar Cloud demo file `demo-accounts-upload.xlsx` uses exactly these col
 | **Account Name** | **Required** | Text | The match key. `Vertex Freight Systems` updates the existing account with that name (case-insensitive); a new name creates a new account |
 | Account Owner | Optional | E-mail or full name | Must match an active user: `jordan.lee@northstar.demo` or `Jordan Lee` |
 | Business Unit | Optional | Text | Your **internal** unit. Must match a unit (`Enterprise`, `Mid-Market`) or be created during mapping |
-| Renewal Date | Optional | Date | Excel date or `YYYY-MM-DD`, for example `2027-02-06` |
+| Renewal Date | Optional | Date | Excel date, `YYYY-MM-DD` (`2027-02-06`), `31/03/2027`, `31-Mar-2027` or `March 31 2027`. If a date such as `03/04/2027` can be read two ways, Retentia asks for the file's date order. Two-digit years are refused |
 | Parent Account Name | Optional | Text | Customer hierarchy: the exact name of this account's Parent account (another row in the same file, or an existing account). Leave blank for top-level / standalone accounts. See 2.6 |
 | Child Segment Label | Optional | Text | The child's slice of its parent, for example `Germany`, `North` or `Automobile` |
-| ARR | Optional | Currency | `420000`, `420,000` or `$420,000`. Not `420k` |
+| ARR | Optional | Currency | `420000`, `420,000`, `$420,000`, `₹4,20,000` or `Rs. 420000`. Not `420k`; 0 to 1 trillion |
 | Product Adoption | Optional | Percentage | `34`, `34%`, or `0.34` in a cell formatted as % |
 | Client Attrition Risk | Optional | Percentage | Same as above; lower is better |
 | Executive Sponsor Sentiment | Optional | Picklist | One of `Champion`, `Supportive`, `Neutral`, `Concerned`, `Detractor` (any capitalization) |
@@ -318,25 +371,36 @@ A complete, valid row for one account looks like this (shown vertically for read
 
 1. **One header row** in row 1, one account per row below it. Fully blank rows are skipped.
 2. **Keep account names identical** from upload to upload. `Vertex Freight` and `Vertex Freight Systems` are two different accounts.
-3. **Percentages:** a cell that *shows* `34%` is read as 34%. A plain number `34` is also 34%. A plain number `0.34` without % formatting is read as 0.34%, so format such cells as % in Excel first.
-4. **Currency and numbers:** symbols (`$ € £ ₹`), thousands separators and spaces are ignored. Words and abbreviations (`N/A`, `420k`, `TBD`) are rejected.
-5. **Picklists** must use one of the listed options exactly (capitalization does not matter). **Yes/No** fields accept `Yes/No`, `Y/N`, `True/False` or `1/0`.
-6. **Blank cells are ignored** by default, so an empty cell never wipes existing data. Tick *Blank cells clear existing values* only when you really want blanks to erase values.
-7. **Files:** `.xlsx`, `.xls` or `.csv`, up to 50,000 rows. If a workbook has several sheets you can pick the sheet after loading.
-8. **Privacy:** the file is read inside your browser; only the mapped values are sent to Retentia.
+3. **Percentages:** a cell that *shows* `34%` is read as 34%. A plain number `34` is also 34%. A plain number `0.34` without % formatting is read as 0.34%, so format such cells as % in Excel first. Percentages must be between 0 and 100.
+4. **Currency and numbers:** symbols (`$ € £ ₹`, `Rs.`, `INR`), a trailing `%`, spaces and thousands separators in international (`1,200,000`) or Indian (`12,00,000`) style are accepted. Anything that could be misread is refused rather than guessed: words and abbreviations (`N/A`, `420k`, `TBD`), European decimals (`1.200,50`), `(500)`, `12abc`. Money cannot be negative; other numbers stay within ± 1 trillion.
+5. **Account names** must be unique in the file. If the same name appears twice, Retentia shows both rows and asks which one to keep (see *Upload and map columns*). Names cannot start with `=`, `+`, `-` or `@` (this protects anyone who opens an export in Excel), and are limited to 200 characters.
+6. **Dates** are calendar days: `31/03/2027` is saved as 31 March 2027, never a day early or late.
+7. **Picklists** must use one of the listed options exactly (capitalization does not matter). **Yes/No** fields accept `Yes/No`, `Y/N`, `True/False` or `1/0`.
+8. **Blank cells are ignored** by default, so an empty cell never wipes existing data. Tick *Blank cells clear existing values* only when you really want blanks to erase values.
+9. **Files:** `.xlsx`, `.xls` or `.csv`, up to 50,000 rows. If a workbook has several sheets you can pick the sheet after loading.
+10. **Privacy:** the file is read inside your browser; only the mapped values are sent to Retentia.
 
 #### Upload and map columns
 
 1. Open **Import Excel / CSV** and choose your file in **1 · Choose a file**. Retentia confirms the number of data rows and columns.
 2. In **2 · Map columns**, check the *Maps to* list. Columns are auto-matched by name: metric names match exactly, and common headers such as *Customer*, *CSM*, *Region* or *Contract End* map to Account Name, Account Owner, (internal) Business Unit and Renewal Date. *Parent Account Name* and *Child Segment Label* (or *Parent*, *Segment Label*, *Slice*) map to the customer account hierarchy. Set any column you do not need to **— Ignore —**, or select **+ New metric** to create a metric from it on the spot.
 3. Review **Account Owner values → users** and **Business Unit values → units**. A value that does not match is outlined in amber and Retentia counts it (for example *1 owner value(s) not matched to an active user*). Pick the right user, or use *create unit* for a new business unit.
-4. In **3 · Import**, select **Import N row(s)**. Scores recalculate automatically.
+4. In **3 · Import**, resolve anything Retentia asks about (below), then select **Import N row(s)**. Scores recalculate automatically. Only one import per workspace can run at a time.
 
 ![Column mapping: every column auto-matched, sample values shown](screenshots/workspace/10-import-column-mapping.png)
 
+**Before the import: duplicate names and date order.** Retentia never merges rows or guesses a date for you. The **Import** button stays disabled until both questions are answered:
+
+- **Duplicate account names.** *"N account name(s) appear more than once in this file … Nothing is merged: choose the row to keep for each."* Each name is listed with every row's values. Pick the row to keep, or **Skip all rows for this name**. Shortcuts: **Keep the first row of each**, **Keep the last row of each**, **Skip all duplicated names**. Names count as the same regardless of capitals and spaces.
+- **Date order.** *"Some renewal dates can be read two ways, e.g. row 2: "03/04/2027". How are dates written in this file?"* Choose **Day first: 03/04/2027 = 3 April 2027 (India, UK)** or **Month first: 03/04/2027 = 4 March 2027 (US)**. Retentia then shows how sample rows will be saved.
+
+![A weekly refresh with Vertex Freight Systems twice and dates like 03/04/2027: Retentia asks before importing. (The owner sofia.martinez@… is unmatched because that user has been deleted.)](screenshots/workspace/59-import-date-order-duplicates.png)
+
+![Choices made: last row kept, day-first dates. The Import button is now enabled](screenshots/workspace/60-import-choices-made.png)
+
 #### Common upload errors and fixes
 
-Retentia imports every valid value and lists each problem with its row number (the header is row 1). In the example below, the file had five deliberate mistakes and one owner typo:
+Retentia checks every value of a row before writing it: if one value in a row is invalid, the whole row is skipped and listed, so an account is never half-updated. Each problem is listed with its row number (the header is row 1). In the example below, the file had five deliberate mistakes and one owner typo:
 
 ![Validation results: an unmatched owner (amber) and five row-level issues](screenshots/workspace/12-import-validation-errors.png)
 
@@ -344,7 +408,11 @@ Retentia imports every valid value and lists each problem with its row number (t
 |---|---|---|
 | `Row 14: missing Account Name — skipped` | The Account Name cell is empty | Fill in the name or delete the row |
 | `Row 9 (Summit Field Services): invalid renewal date "TBD" — skipped` | The whole row is skipped when the renewal date is unreadable | Use a real date or leave the cell blank |
-| `Row 2 (Vertex Freight Systems): "420k" is not a valid number for ARR` | Text in a number or currency column; only that cell is skipped | Enter `420000` |
+| `Row 2 (Vertex Freight Systems): "420k" is not a valid number for ARR` | Text in a number or currency column; the row is skipped | Enter `420000` |
+| `… must be between 0 and 100% (got 140)` | A value outside the allowed range | Correct the value |
+| A name starting with `=`, `+`, `-` or `@` | Looks like a spreadsheet formula | Remove the leading character |
+| Ambiguous renewal date | `03/04/2027` without a chosen date order | Choose the date order in the preview |
+| *An import is already running for this company. Try again when it has finished.* | Someone else is importing right now | Wait for it to finish, then import |
 | `Row 4 (Quantica Labs): "N/A" is not a valid number for Product Adoption` | Placeholder text in a percentage column | Leave the cell blank instead of typing N/A |
 | `Row 6 (Nimbus Payroll): "Happy" is not an allowed option for Executive Sponsor Sentiment (…)` | Value outside the picklist | Use one of the listed options, or add the option in the Metric Registry |
 | `"Maybe" is not Yes/No for …` | Invalid Yes/No value | Use Yes/No, Y/N, True/False or 1/0 |
@@ -596,7 +664,9 @@ The **Digest & Action Report** compares today's scores with the start of the rep
 
 ![Account directory: health badges and every metric in one table](screenshots/workspace/15-account-directory.png)
 
-Combine the filters, then select **Filter** (or **Clear** to reset):
+![Picking an owner filters at once; Clear resets (Client Admins also see the tick boxes for reassigning, section 2.2)](screenshots/workspace/52-accounts-filter-auto.png)
+
+Combine the filters. They apply on their own: a dropdown filters as soon as you pick a value, and the search box filters after a short pause (or when you press Enter). **Clear** appears while any filter is set and resets them all.
 
 | Filter | Options | Example question it answers |
 |---|---|---|
@@ -651,11 +721,12 @@ To change several of your fields at once, use **Update fields** at the top of th
 
 ### 3.7 Renewal Date and Days to Renewal
 
-When a Leader or Client Admin picks or changes the **Renewal date** on **+ New account** or **Edit account**, Retentia fills in the **Days to Renewal** metric for you: the number of calendar days from today to the renewal date (rounded up). The note *Auto-calculated from Renewal Date · you can override it* appears under the field.
+When a Leader or Client Admin picks or changes the **Renewal date** on **+ New account** or **Edit account**, Retentia fills in the **Days to Renewal** metric for you: the number of calendar days from today to the renewal date.
 
-- The value stays editable: type a different number if your contract terms count differently. Retentia then offers **Use N** to return to the calculated value.
-- When you update *Days to Renewal* inline on the account page (Metrics → **update**), the editor shows *Renewal Date suggests N days* with the same **Use N** button.
-- Weekly imports still overwrite the value if your spreadsheet includes a *Days to Renewal* column.
+- **It counts down by itself.** Every day (India time), Retentia recalculates Days to Renewal for every account that has a renewal date and rescores those accounts, so rules such as *renewal inside 90 days* fire on the right day without anyone typing a number.
+- **The renewal date wins.** For an account with a renewal date, Days to Renewal always follows that date: a number typed in the form, inline on the account page, or in an import is replaced by the calculated value when it is saved. To change it, change the **Renewal date**.
+- Accounts **without** a renewal date keep whatever Days to Renewal you type or import.
+- Renewal dates are calendar days: the date you pick is the date saved, and "today" is the India calendar day for everyone in your workspace.
 
 ![New account: picking a renewal date 75 days out fills in Days to Renewal](screenshots/workspace/34-new-account-renewal-autocalc.png)
 
@@ -785,7 +856,7 @@ Hover any bar or segment for its exact value, or open **View as table** under a 
 | Product Adoption | Share of licensed users active (percentage, higher is better) |
 | Client Attrition Risk | Modelled likelihood of churn (percentage, lower is better) |
 | Executive Sponsor Sentiment | CSM judgement of the economic buyer: Champion, Supportive, Neutral, Concerned, Detractor |
-| Days to Renewal (metric) | Days until renewal; filled in automatically when a Leader or Client Admin sets the Renewal Date (editable), or provided in the upload; used by rules |
+| Days to Renewal (metric) | Days until renewal; follows the Renewal Date and counts down every day; typed or imported only for accounts without a renewal date; used by rules |
 | Amber | The At-Risk status (40–69 by default); called *Yellow* in earlier releases |
 | Open Escalations | Open P1/P2 escalations or executive complaints (lower is better) |
 | Metric | Any signal in the Metric Registry; formats: percentage, number, currency, picklist, Yes/No |
@@ -805,6 +876,11 @@ Hover any bar or segment for its exact value, or open **View as table** under a 
 | Company Admin | User with full workspace access and admin pages |
 | Leader | User with at least one direct report |
 | Additional access | Extra business units or accounts granted to a user |
+| Transfer | Moving a user's accounts and direct reports to another person; never deletes anyone |
+| Delete user | Removing a person and their sign-in e-mail after a transfer, with a reason; a backup is taken first |
+| Bulk reassignment | Ticking several accounts on Accounts and giving them one new owner |
+| Temporary (one-time) password | A password given to you by an admin; it works once, then you choose your own |
+| Required field | A field marked with a red * that must be filled in before saving |
 | Super Admin (inspecting) | A Retentia platform team member acting in your workspace, always audited |
 
 ### 5.2 Health-score thresholds
@@ -823,6 +899,10 @@ Hover any bar or segment for its exact value, or open **View as table** under a 
 | Staleness window | 30 days | Client Admin | *Stale* badge and Digest section 3 |
 | Idle session timeout | 10 minutes | Fixed | Sign-in required again |
 | Import size limit | 50,000 rows per file | Fixed | Larger files are refused |
+| Sign-in lockout | 5 wrong passwords → 15-minute pause | Fixed | Protects against password guessing |
+| Text length | 200 characters for names, 2,000 for descriptions | Fixed | Longer text is refused with a message |
+| Percentages / money | 0–100 % / 0 to 1 trillion | Fixed | Values outside are refused |
+| Days to Renewal | Follows the Renewal date, recalculated daily (India time) | Fixed | Accounts without a renewal date keep the typed value |
 
 **Starter rules for new workspaces** (before any customization):
 
@@ -843,6 +923,10 @@ Hover any bar or segment for its exact value, or open **View as table** under a 
 
 **An account is missing from my view.** You only see accounts you own, accounts owned by people below you, and accounts or units shared with you. Ask your Client Admin to check the owner and your reporting line, or to grant additional access.
 
+**The import asks which row to keep.** The same account name appears more than once in your file. Choose the right row for each name (or skip it); Retentia never merges them for you.
+
+**The import asks how dates are written.** Some dates such as `03/04/2027` could be 3 April or 4 March. Choose day-first (India, UK) or month-first (US) for that file.
+
 **My import created a duplicate account.** The name in the file differs from the name in Retentia (for example *Vertex Freight* vs. *Vertex Freight Systems*). Delete the duplicate (Client Admin) and keep names consistent.
 
 **Percentages came in as 0.34% instead of 34%.** The cells held 0.34 without percentage formatting. Format the column as % in Excel, or type 34.
@@ -853,6 +937,14 @@ Hover any bar or segment for its exact value, or open **View as table** under a 
 
 **I was signed out while working.** Ten minutes passed without a click or save. Sign in again; anything you had saved is still there.
 
+**Sign-in says it is paused for 15 minutes.** There were 5 wrong passwords for your e-mail. Wait 15 minutes, or ask your Client Admin to reset your password (you will then choose a new one).
+
+**Retentia asks me to choose a password even though I just signed in.** You signed in with a temporary password (new user or reset). Temporary passwords work once; choose your own to continue.
+
+**Days to Renewal changed by itself.** It counts down every day from the account's Renewal date. Change the Renewal date if the contract moved.
+
+**Can I undo a deleted user?** Not in the app. Retentia takes a backup before every deletion; ask your Retentia contact.
+
 **The Digest says "new / no baseline".** The account had no score at the start of the reporting period, typically because it was created recently.
 
 **An account shows "Not scored".** It has never been calculated. A Client Admin can select **Recalculate All Scores** on the Accounts page.
@@ -861,7 +953,7 @@ Hover any bar or segment for its exact value, or open **View as table** under a 
 
 **I cannot add a user.** Either the seat limit is reached (*Seat limit reached (25/25)…*) or the e-mail is already in use. Disable leavers (only active users count) or ask your Retentia contact to raise your plan's seat limit.
 
-**A new user cannot sign in.** Confirm they use the exact e-mail you entered, then use **Reset password** and share the new temporary password securely.
+**A new user cannot sign in.** Confirm they use the exact e-mail you entered, then use **Reset password** and share the new temporary password securely. If they typed a wrong password 5 times, their sign-in is paused for 15 minutes first.
 
 **Where are e-mail or Slack alerts?** The Digest & Action Report is in-app and exportable in this edition. Use **Export .xlsx** or **Export .csv** to share it.
 
@@ -882,3 +974,21 @@ Hover any bar or segment for its exact value, or open **View as table** under a 
 **A Parent's family roll-up says "more outside your view (not counted)".** Some children are owned by people outside your reporting line and you do not own the Parent. Only accounts you can see are counted.
 
 **Changing the Parent's CSM did not move one child.** That child had a different (exception) CSM, which Retentia leaves alone. Change it on the child itself if needed.
+
+### 5.4 What changed in edition 1.3 (16–17 December 2026)
+
+| Change | What it means for you | Section |
+|---|---|---|
+| Temporary passwords work once | At your first sign-in, and after every reset, you choose your own password before anything else opens | 1.1 |
+| Sign-in lockout | 5 wrong passwords pause sign-in for that e-mail for 15 minutes; every sign-in is audited | 1.1 |
+| Old published passwords refused | Passwords printed in earlier guides can no longer be used | 1.2 |
+| Red * on required fields | Every form shows what must be filled in | About this guide |
+| Filters apply on their own | No Filter button: pick a value or type and the list updates; **Clear** resets | 3.4 |
+| Reassign several accounts at once | Tick accounts on Accounts, pick the new owner, **Reassign** | 2.2 |
+| Transfer vs. Delete user | Transfer moves a book and never deletes; Delete needs a transfer first, a reason and a typed confirmation, and takes a backup | 2.2 |
+| Duplicate names in an import | Shown in the preview; you choose the row, nothing is merged | 2.4 |
+| Date order in an import | Ambiguous dates such as 03/04/2027 are asked about, never guessed | 2.4 |
+| Number checks | Percentages 0–100, money never negative, Indian and international separators accepted, ambiguous numbers refused; a row with a bad value is skipped as a whole | 2.4 |
+| India-time calendar dates | Renewal dates are saved as the exact day; "today" is the India calendar day | 3.7 |
+| Days to Renewal counts down daily | It follows the Renewal date automatically | 3.7 |
+| Faster for everyone | Large imports and rescoring no longer slow other users down; one import per workspace at a time | 2.3, 2.4 |

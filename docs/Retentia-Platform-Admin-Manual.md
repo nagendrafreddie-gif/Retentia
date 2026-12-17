@@ -2,7 +2,7 @@
 
 > **Audience:** Retentia platform owners (Platform Super Admin, `superadmin@platform.io`)
 > **Product build:** Retentia 0.1.0 · Next.js 16 · SQLite (`better-sqlite3`) · runs locally
-> **Edition:** 14 December 2026 (adds customer Parent / Child account hierarchies; earlier today: the Dashboard, Amber status naming, internal business-unit hierarchies, country fields and profile photos)
+> **Edition:** 17 December 2026. Adds the 16 December release: one-time passwords and a forced password change at first sign-in, sign-in lockout, Super Admin authenticator-app sign-in and the recovery tool, browser security headers, input and number limits, India-time calendar dates, duplicate and date-order checks on import, red * on required fields, filters that apply on their own, plan tiers with seat ranges, editable Company Admin name and e-mail, per-company data retention with backup-before-delete, bulk account reassignment, transfer vs. delete user, the backup / restore scripts and hosting a tester copy. (14 December edition: customer Parent / Child hierarchies, the Dashboard, Amber naming, internal business-unit hierarchies, country fields and profile photos.) Appendix B lists every change.
 > **Worked example:** onboarding the fictional client **Acme Cloud Corp** (all names, e-mail addresses and accounts in this manual are demo data)
 
 ## About this manual
@@ -29,7 +29,13 @@ This manual is the operating reference for the person who runs the Retentia plat
 | Database file | `data/retentia.db` (+ `retentia.db-wal`, `retentia.db-shm`), override with `RETENTIA_DB_PATH` |
 | Uploaded profile photos | `data/uploads/avatars/` (always beside the database file) |
 | Idle timeout | 10 minutes, sliding (`SESSION_TTL_SECONDS = 600`) |
-| Password policy | ≥ 8 characters, ≥ 1 uppercase letter, ≥ 1 number, ≥ 1 special character |
+| Password policy | ≥ 8 characters, ≥ 1 uppercase letter, ≥ 1 number, ≥ 1 special character; every password handed to someone (generated, typed by an admin, or reset) works once and must be replaced at the next sign-in |
+| Sign-in lockout | 5 failures for one e-mail, or 20 from one IP address, pause sign-in for 15 minutes |
+| Super Admin second step | 6-digit code from an authenticator app (TOTP) at every sign-in |
+| Super Admin locked out | `scripts\Recover-Super-Admin.cmd` on the server (Section 5.7) |
+| Backups | `npm run db:backup`, `npm run db:restore-test`, `node scripts/restore.mjs` (Section 5.3) |
+| Dates and "today" | Calendar dates; "today" is the India (IST, Asia/Kolkata) day |
+| Plan tiers | Starter 1–9 seats, Growth 10–99, Enterprise 100–100,000 |
 
 ---
 
@@ -42,7 +48,11 @@ Retentia is a single Next.js 16 (App Router) application with React 19 server co
 | Layer | Where it lives | What it does |
 |---|---|---|
 | Request gate | `proxy.ts` (Next.js 16 renamed `middleware.ts` to `proxy.ts`) | Redirects requests without a session cookie to `/login` or `/session-expired`; slides the 10-minute cookie on every page request |
-| Session & identity | `lib/auth.ts`, `lib/session-config.ts` | Creates, validates and destroys sessions; resolves the effective tenant (own tenant or the one being inspected); `requireSuper()`, `requireTenant()`, `requireTenantAdmin()` guards |
+| Security headers | `next.config.ts` | Content-Security-Policy, X-Frame-Options, HSTS, Referrer-Policy, nosniff, Permissions-Policy, COOP on every response |
+| Session & identity | `lib/auth.ts`, `lib/session-config.ts` | Creates, validates and destroys sessions; resolves the effective tenant (own tenant or the one being inspected); staged sign-in (`/set-password`, `/mfa`); `requireSuper()`, `requireTenant()`, `requireTenantAdmin()` guards |
+| Sign-in protection | `lib/login-guard.ts`, `lib/totp.ts` | Failure counters and 15-minute locks per e-mail and per IP (`login_attempts`), sign-in audit; RFC 6238 authenticator codes for the Super Admin |
+| Input limits | `lib/text-input.ts`, `lib/metric-utils.ts`, `lib/dates.ts` | Text length limits, formula-injection guard, strict number parsing with ranges, calendar-date parsing in India time |
+| Company lifecycle | `lib/plans.ts`, `lib/retention.ts`, `instrumentation.ts` | Plan-tier seat ranges; delete-after-suspension periods, hourly retention check, verified backup before any deletion |
 | Platform Console UI | `app/platform/*` | Companies, tenant detail, Platform Audit Log, Platform Settings |
 | Client workspace UI | `app/w/*` | Overview, Dashboard, Accounts, Digest & Action Report, My profile, Company Admin pages; a header bar with the user's name, designation, country badge and avatar on every page |
 | Server actions | `app/actions/platform.ts`, `auth.ts`, `org.ts`, `accounts.ts`, `import.ts`, `config.ts`, `profile.ts` | Every write; each one re-checks authorization on the server |
@@ -58,6 +68,8 @@ Retentia is a single Next.js 16 (App Router) application with React 19 server co
 | Route | Who can open it | Purpose |
 |---|---|---|
 | `/login` | Anyone | Sign-in form; shows the expiry banner when `?reason=session_expired` |
+| `/set-password` | A user half-way through sign-in | "Choose your password": required after a one-time or reset password, before anything else works |
+| `/mfa` | The Super Admin half-way through sign-in | Authenticator set-up (first time) or the 6-digit code |
 | `/session-expired` | Anyone | Clears the server-side session and both cookies, then redirects (HTTP 303) to `/login?reason=session_expired` |
 | `/` | Signed-in users | Sends a Super Admin to `/platform`, everyone else (and an inspecting Super Admin) to `/w` |
 | `/platform` | Super Admin | **Companies**: onboarding form and tenant directory |
@@ -74,18 +86,20 @@ Retentia is a single Next.js 16 (App Router) application with React 19 server co
 | Table | Key columns | Notes |
 |---|---|---|
 | `platform_settings` | `brand_name` (default `Retentia`), `brand_domain` (default `platform.io`) | Single row, `id = 1` |
-| `tenants` | `name`, `slug` (unique), `status` (`active`/`suspended`), `plan_tier`, `seat_limit`, `report_schedule`, `base_score`, `green_min`, `yellow_min` (the Amber threshold), `renewal_window_days`, `stale_days` | One row per client company |
-| `users` | `tenant_id`, `email` (unique, case-insensitive), `password_hash`, `is_super_admin`, `is_company_admin`, `role_id`, `bu_id`, `reports_to`, `status` (`active`/`disabled`), `designation`, `joining_date`, `date_of_birth`, `gender`, `country`, `avatar_url` | The Super Admin has `tenant_id = NULL` and `is_super_admin = 1`. `avatar_url` is a preset (`/avatars/preset-male-1.svg` …) or an upload (`/uploads/avatars/u<id>-<random>.png`) |
-| `sessions` | `token`, `user_id`, `impersonate_tenant_id`, `expires_at`, `last_activity` | Impersonation state lives on the session row |
+| `tenants` | `name`, `slug` (unique), `status` (`active`/`suspended`), `plan_tier`, `seat_limit`, `report_schedule`, `base_score`, `green_min`, `yellow_min` (the Amber threshold), `renewal_window_days`, `stale_days`, `retention_days`, `suspended_at` | One row per client company. `retention_days` = days a company may stay suspended before its data is deleted (`NULL` = keep); `suspended_at` starts that clock |
+| `users` | `tenant_id`, `email` (unique, case-insensitive), `password_hash`, `is_super_admin`, `is_company_admin`, `role_id`, `bu_id`, `reports_to`, `status` (`active`/`disabled`), `designation`, `joining_date`, `date_of_birth`, `gender`, `country`, `avatar_url`, `must_change_password`, `mfa_secret`, `mfa_enabled`, `mfa_last_step` | The Super Admin has `tenant_id = NULL` and `is_super_admin = 1`. `avatar_url` is a preset (`/avatars/preset-male-1.svg` …) or an upload (`/uploads/avatars/u<id>-<random>.png`). `must_change_password = 1` sends the user to `/set-password`; the `mfa_*` columns hold the Super Admin's authenticator key and the last code step used |
+| `sessions` | `token`, `user_id`, `impersonate_tenant_id`, `expires_at`, `last_activity`, `stage` | Impersonation state lives on the session row. `stage` is `NULL` when fully signed in, `password` or `mfa` while a sign-in step is still open |
+| `login_attempts` | `key` (`email:…` or `ip:…`), `fails`, `window_start`, `locked_until` | Sign-in failure counters and temporary locks; survive restarts |
+| `app_meta` | `key`, `value` | Records one-off maintenance steps that already ran (for example the published-password rotation) |
 | `roles` | `tenant_id`, `name` | Tenant-defined labels |
 | `business_units` | `tenant_id`, `name`, `parent_bu_id` (→ `business_units.id`, `ON DELETE SET NULL`), `country`, `industry_sector` | Tenant-defined, nestable to any depth; the app refuses a parent that would create a loop |
 | `accounts`, `metrics`, `metric_values`, `rules`, `score_history` | all carry `tenant_id` | Customer data, metric registry, rule engine and score history. `accounts.status` and `rules.flag` keep the values `green` / `yellow` / `red` (shown as Green / Amber / Red) |
 | `user_bu_grants`, `user_account_grants` | `tenant_id`, `user_id`, `bu_id` / `account_id` | Extra cross-scope access |
 | `audit_log` | `scope`, `tenant_id`, `account_id`, `actor_email`, `via_impersonation`, `action`, `details`, `created_at` | Append-only from the application's point of view |
 
-Deleting a tenant row cascades (`ON DELETE CASCADE`) to its users, roles, business units, accounts, metrics, values, rules, history, grants and audit rows. The application has no "delete company" button; suspension is the supported way to switch a client off.
+Deleting a tenant row cascades (`ON DELETE CASCADE`) to its users, roles, business units, accounts, metrics, values, rules, history, grants and audit rows. Suspension is the normal way to switch a client off. Deletion happens only through data retention or **Back up and delete now** (Section 5.5), and always after a verified backup.
 
-**Schema upgrades are additive.** On start-up `lib/db.ts` (and `npm run db:init`, via `scripts/init-db.mjs`) adds any missing column with `ALTER TABLE … ADD COLUMN` (nullable, no default), so an existing database upgrades in place with no data rewrite. The December 2026 release added the six `users` profile columns, the three `business_units` columns and the index `idx_bu_parent`. Take a backup (section 5.3) before deploying a new build anyway.
+**Schema upgrades are additive.** On start-up `lib/db.ts` (and `npm run db:init`, via `scripts/init-db.mjs`) adds any missing column with `ALTER TABLE … ADD COLUMN`, so an existing database upgrades in place with no data rewrite. The 14 December release added the six `users` profile columns, the three `business_units` columns and the index `idx_bu_parent`; the 16 December release added `must_change_password`, the three `mfa_*` columns, `sessions.stage`, `tenants.retention_days` and `tenants.suspended_at`, and the `login_attempts` and `app_meta` tables. Companies that were already suspended when retention arrived count their period from the upgrade, so nothing is deleted by surprise. Take a backup (Section 5.3) before deploying a new build anyway.
 
 ### 1.2 Security model
 
@@ -97,7 +111,11 @@ Deleting a tenant row cascades (`ON DELETE CASCADE`) to its users, roles, busine
 
 **Profile photos.** Uploads are limited to 2 MB and accepted only when the file's own bytes identify it as JPG, PNG or WebP (the extension and browser-supplied type are not trusted). Files get random names, the previous upload is deleted when a user changes their picture, and `/uploads/avatars/[file]` serves a photo only to a signed-in user of the same company (or its owner) with `X-Content-Type-Options: nosniff`. Profile edits are audited as `user.profile.update`, `user.avatar.upload`, `user.avatar.update` and `user.avatar.remove`; a date-of-birth change is logged as "updated" without the date.
 
-**Credentials.** Passwords are hashed with bcrypt (cost 10). Session tokens are 32 random bytes (64 hex characters). Temporary passwords are generated as `Tmp-` + 7 random URL-safe characters + `9!` (13 characters) and are checked against the policy before use.
+**Credentials.** Passwords are hashed with bcrypt (cost 10). Session tokens are 32 random bytes (64 hex characters). Generated temporary passwords start with `Tmp-` followed by random characters, always meet the policy, are shown once and never stored in clear text.
+
+**No published passwords, and every handed-over password works once.** There is no built-in Super Admin password: the first start uses `SUPERADMIN_PASSWORD` or prints a random one-time password once to the server log. Every password that one person gives another (the onboarding password, a new user's password, any **Reset password**) sets `must_change_password`: after that password is accepted the user lands on **Choose your password** (`/set-password`) and nothing else works until they choose their own. The new password must meet the policy, differ from the one they were given, and may never be one of the passwords once printed in older manuals or seed scripts. Choosing it signs them out of every other session and is audited as `user.password.set_first`. On the first start of this release, any account still on such a published password was given a random one-time password, written to a private file `one-time-passwords-<time>.txt` beside the database for the platform owner to hand over and then delete.
+
+![First sign-in after a one-time password: the user must choose their own password, with the live policy checklist](screenshots/admin/31-set-password.png)
 
 **Cookies.**
 
@@ -117,8 +135,34 @@ Deleting a tenant row cascades (`ON DELETE CASCADE`) to its users, roles, busine
 | Unknown e-mail, wrong password, or an empty field | "Invalid email or password. Please try again." |
 | User is disabled | "This user is disabled. Contact your company admin." |
 | User's company is suspended | "Your company workspace is suspended. Contact the platform owner." |
+| Too many failures (see below) | "Too many failed sign-in attempts. For your security, sign-in is paused for 15 minutes. Try again later or ask your company admin." |
 
 The same generic message is used for an unknown e-mail and a wrong password, so the form does not reveal which e-mail addresses exist.
+
+**Sign-in lockout and sign-in audit** (`lib/login-guard.ts`). Five failed attempts for one e-mail address lock that address for 15 minutes; twenty failures from one IP address (any e-mails, the pattern of password spraying) block that address for 15 minutes. While locked, even the right password is refused. Unknown e-mail addresses lock in exactly the same way and get a dummy bcrypt check, so neither the message nor the response time reveals whether an account exists. Counters live in the `login_attempts` table, so a restart does not reset them. A correct password clears the e-mail's counter. Every success (`auth.login.success`), failure with its reason (`auth.login.failure`: wrong password, unknown e-mail, user disabled, company suspended) and lock (`auth.login.locked`) is audited with IP address, browser and time: for company users in their company's Audit Log, for unknown e-mails and the Super Admin in the Platform Audit Log. The client IP is the last `X-Forwarded-For` entry, so a production server must sit behind a reverse proxy (or tunnel) that appends it.
+
+![Fifth wrong password: the e-mail is locked for 15 minutes](screenshots/admin/30-login-locked.png)
+
+**Super Admin authenticator-app sign-in (MFA).** After the password, the Super Admin must enter a 6-digit code from an authenticator app (RFC 6238: Google Authenticator, Microsoft Authenticator, 1Password and similar). Until then the Platform Console, inspection and every platform action are unavailable.
+
+1. **First sign-in:** `/mfa` shows "Set up your authenticator app" with a new setup key, shown once. Add it in the app (**Add account → Enter a setup key**, time-based, account = the Super Admin e-mail) and type the code to confirm it (`auth.mfa.enrolled`). Write the key down and keep it somewhere safe: it lets you add Retentia to a new phone.
+2. **Every later sign-in:** "Enter your sign-in code". The key is never shown again.
+3. A code works once (a code read over someone's shoulder cannot be replayed). Five wrong codes lock sign-in for 15 minutes and end the half-finished session. Good and bad codes are in the Platform Audit Log (`auth.mfa.success`, `auth.mfa.failure`).
+4. Lost phone: only from the server, with the recovery tool (Section 5.7). Company users are not affected by MFA.
+
+![Super Admin first sign-in: authenticator set-up (the key is blurred in this manual)](screenshots/admin/32-mfa-setup.png)
+
+**Browser security headers** (`next.config.ts`). Every response carries a Content-Security-Policy that allows only this site's own scripts, styles, images, connections and form posts, no plugins and no framing by other sites (`frame-ancestors 'none'`), plus `X-Frame-Options: DENY`, HSTS (one year), `Referrer-Policy: strict-origin-when-cross-origin`, `X-Content-Type-Options: nosniff`, a restrictive `Permissions-Policy` and `Cross-Origin-Opener-Policy: same-origin`. The `X-Powered-By` header is removed. Set `RETENTIA_HTTPS=1` when the site is served over HTTPS to add `upgrade-insecure-requests`.
+
+**Input limits and spreadsheet safety.**
+
+| Protection | Rule |
+|---|---|
+| Text length (`lib/text-input.ts`) | Names and short fields 200 characters, e-mail 254, descriptions 2,000, picklist options 4,000, child segment labels 60; bulk role / unit adds take at most 100 names. Over-long text is refused with a clear message, never silently cut |
+| Formula injection | An account name or child segment that starts with `=`, `+`, `-`, `@` or a tab is refused in forms and import. CSV exports prefix any text cell that starts like a formula with an apostrophe, so Excel shows it as text. Excel exports shorten cells over Excel's 32,767-character limit and mark them as truncated |
+| Numbers (`lib/metric-utils.ts`) | Percentages 0–100, money 0 to 1 trillion, other numbers within ± 1 trillion. Currency symbols (including `Rs.`, `INR`, `₹`), a trailing `%` and international (1,200,000) or Indian (12,00,000) separators are accepted; anything that could be misread is refused, not guessed (`1.200,50`, `1,2`, `(500)`, `12abc`, `1e308`, `Infinity`). Seat limits must be whole numbers |
+| Dates (`lib/dates.ts`) | Renewal dates are calendar dates (`YYYY-MM-DD`), never shifted by a time zone. "Today" is the India calendar day everywhere (Overview, Dashboard, Digest, filters, file names) and timestamps are shown in IST |
+| Heavy work (`lib/scoring.ts`) | Imports, **Recalculate all**, rule and setting changes and the daily renewal countdown run in slices of about 12 ms, so other companies are served in between. Companies with 2,000 or more accounts are rescored in the background after a rule or setting change; one import per company runs at a time |
 
 ![Sign-in page (/login)](screenshots/admin/01-login.png)
 
@@ -148,15 +192,16 @@ The single error message for any failure is:
 | **Onboard a new company** (`/platform`) | `admin_password`, label "Initial password (blank = generate)" | Yes: a compliant temporary password is generated | `createTenantAction` |
 | **Add user** (`/w/admin/users`) | `password`, label "Password (blank = generate)" | Yes | `createUserAction` |
 | **Change password** (`/platform/settings`, `/w/profile`) | `next`, label "New password" | No | `changeOwnPasswordAction` |
-| **Reset password** buttons | none | n/a | Always issue a generated, compliant temporary password |
+| **Reset password** buttons | none | n/a | Always issue a generated, compliant one-time password |
+| **Choose your password** (`/set-password`) | `next`, `confirm` | No | `setNewPasswordAction`: must also match the confirmation, differ from the one-time password and not be a published password |
 
 In the browser the `PasswordInput` component ticks each rule green (✓) as it is met and sets the field's native validity, so the browser refuses to submit the form until all four rules pass (an optional field may be left empty). The server repeats the check and returns the same message, so a request that bypasses the browser is still rejected.
 
 ![Policy checklist on the onboarding form: "acme2026" meets the length and number rules but is missing an uppercase letter and a special character, so the form will not submit](screenshots/admin/05-create-tenant-weak-password.png)
 
-![A compliant password ("Acme@Onboard2026") ticks all four rules](screenshots/admin/06-create-tenant-strong-password.png)
+![A compliant password ticks all four rules](screenshots/admin/06-create-tenant-strong-password.png)
 
-> **Note:** the policy applies when a password is set or changed. Sign-in itself only compares the bcrypt hash, so a password set before the policy existed keeps working until it is next changed. Ask long-standing users to change their password once.
+> **Note:** the policy applies when a password is set or changed. Sign-in itself only compares the bcrypt hash, so a password set before the policy existed keeps working until it is next changed. Ask long-standing users to change their password once. Passwords that an admin typed or generated for someone are one-time passwords and must be replaced at the next sign-in anyway.
 
 ### 1.4 The 10-minute idle session timeout
 
@@ -201,7 +246,7 @@ This section walks through a complete onboarding of the fictional client **Acme 
 |---|---|
 | Company name | Acme Cloud Corp (slug generated: `acme-cloud-corp`) |
 | Plan tier / seats | Growth, 15 seats at creation, raised to 20 |
-| Primary Company Admin | Rachel Kim, `rachel.kim@acmecloud.demo`, initial password `Acme@Onboard2026` |
+| Primary Company Admin | Rachel Kim, `rachel.kim@acmecloud.demo` (initial password typed by the platform owner and shared privately; it works once) |
 | Second Company Admin | Daniel Ortiz, `daniel.ortiz@acmecloud.demo` (generated temporary password) |
 | Roles | Executive / CXO, VP of Customer Success, CSM |
 | Business units | Enterprise, Mid-Market |
@@ -212,12 +257,14 @@ This section walks through a complete onboarding of the fictional client **Acme 
 
 1. Confirm the client's legal company name, plan tier and number of licensed seats.
 2. Collect the name and work e-mail of the person who will be the client's **Company Admin**. E-mail addresses are unique across the whole platform, so the same address cannot be used in two companies.
-3. Decide how the first password will be delivered. Either type a compliant initial password and share it through a separate secure channel, or leave the field blank and copy the generated temporary password from the success message (it is shown once and never stored in clear text).
-4. Take a database backup (Section 5.3) if this is the first onboarding after an upgrade.
+3. Decide how the first password will be delivered. Either type a compliant initial password and share it through a separate secure channel, or leave the field blank and copy the generated temporary password from the success message (it is shown once and never stored in clear text). Either way it is a **one-time password**: the Company Admin must choose their own at their first sign-in.
+4. Agree the **data retention** term in the client agreement: how many days after suspension (for example at the end of the contract) their data may be kept before it is deleted. Leave it blank only if the client's data must be kept until you delete it by hand.
+5. Pick the plan tier that matches the number of licensed seats: **Starter** 1–9, **Growth** 10–99, **Enterprise** 100–100,000.
+6. Take a database backup (Section 5.3) if this is the first onboarding after an upgrade.
 
 ### 2.2 Sign in to the Platform Console
 
-1. Open `/login`, enter `superadmin@platform.io` and the Super Admin password, and click **Sign in**.
+1. Open `/login`, enter `superadmin@platform.io` and the Super Admin password, and click **Sign in**. Then enter the 6-digit code from your authenticator app (Section 1.2) and click **Verify and continue**.
 2. You land on **Companies** (`/platform`). The left navigation shows **Companies**, **Platform Audit Log** and **Platform Settings**, the brand name and "Platform Console · platform.io", and your name and e-mail with **Sign out**.
 
 ![Platform Console, Companies: the onboarding form and the tenant directory](screenshots/admin/04-platform-overview.png)
@@ -227,8 +274,8 @@ The tenant directory lists every company, newest first:
 | Column | Meaning |
 |---|---|
 | **Company** | Name (links to the tenant detail page) and slug |
-| **Status** | **Active** or **Suspended** |
-| **Plan** | Plan tier text |
+| **Status** | **Active** or **Suspended**; a suspended company with a delete-after period also shows "Data deleted {date}" in red |
+| **Plan** | Starter, Growth or Enterprise |
 | **Seats** | Active users / seat limit; shown in red when the limit is reached |
 | **Accounts** | Number of customer accounts in the tenant |
 | **Company Admins** | E-mail addresses of all users with the Company Admin flag |
@@ -241,28 +288,31 @@ In the **Onboard a new company** card:
 | Field label | Form field | Rules |
 |---|---|---|
 | **Company name** | `name` | Required: "Company name is required." |
-| **Plan tier** | `plan_tier` | **Starter**, **Growth** or **Enterprise** (default Starter) |
-| **Seat limit** | `seat_limit` | Whole number ≥ 1 (default 10); invalid input falls back to 10 |
+| **Plan tier** | `plan_tier` | **Starter (1–9 seats)**, **Growth (10–99 seats)** or **Enterprise (100+ seats)**; default Starter. Picking a tier moves the seat limit to that tier's minimum |
+| **Seat limit** | `seat_limit` | Required whole number inside the tier's range, for example "Seat limit for Growth must be 10 to 99." |
+| **Delete data after suspended for (days)** | `retention_days` | Whole number 1–3,650 (default 30), as agreed with the client. Blank = keep until you delete it: "Delete-after days must be a whole number from 1 to 3,650 (or blank to keep)." |
 | **Company Admin name** | `admin_name` | Required |
 | **Company Admin email** | `admin_email` | Must look like an e-mail address and be unused: "A valid Company Admin name and email are required." / "That email is already in use." |
 | **Initial password (blank = generate)** | `admin_password` | Optional; if given it must meet the password policy |
 
-1. Enter **Company name** `Acme Cloud Corp`, choose **Plan tier** `Growth`, set **Seat limit** to `15`.
+1. Enter **Company name** `Acme Cloud Corp`, choose **Plan tier** `Growth` (the seat limit jumps to 10), set **Seat limit** to `15` and **Delete data after suspended for (days)** to the agreed term.
 2. Enter **Company Admin name** `Rachel Kim` and **Company Admin email** `rachel.kim@acmecloud.demo`.
-3. Type an initial password and watch the checklist. With `acme2026` two rules stay grey and the browser will not submit (see Section 1.3). Change it to `Acme@Onboard2026`; all four rules turn green.
+3. Type an initial password and watch the checklist. With `acme2026` two rules stay grey and the browser will not submit (see Section 1.3). Add an uppercase letter and a special character; all four rules turn green. (This manual never prints the password used.)
 4. Click **Create company**.
 
 What happens on the server (`createTenantAction`), in one transaction:
 
 1. A URL slug is generated from the name (lower-case, non-alphanumerics replaced by `-`, at most 40 characters). If the slug already exists, `-2`, `-3`, … is appended.
-2. The `tenants` row is inserted with the plan and seat limit and the default scoring settings (base score 100, Green ≥ 70, Amber ≥ 40, renewal window 90 days, stale after 30 days, weekly report).
+2. The `tenants` row is inserted with the plan, seat limit and delete-after period and the default scoring settings (base score 100, Green ≥ 70, Amber ≥ 40, renewal window 90 days, stale after 30 days, weekly report).
 3. The **starter configuration** is applied (below).
-4. The Company Admin user is created with `is_company_admin = 1`. This user occupies one seat.
-5. An audit row `tenant.create` is written with the name, plan, seats and admin e-mail.
+4. The Company Admin user is created with `is_company_admin = 1` and `must_change_password = 1`. This user occupies one seat.
+5. An audit row `tenant.create` is written with the name, plan, seats, delete-after days and admin e-mail.
 
 The success message reads "Created Acme Cloud Corp. Company Admin: rachel.kim@acmecloud.demo". When the password field was left blank it continues " / temporary password: Tmp-…". Copy that password now; it is not shown again.
 
-![Acme Cloud Corp created: the form resets and the new company appears at the top of the directory](screenshots/admin/07-create-tenant-success.png)
+![The current onboarding form: plan tiers show their seat ranges, and the delete-after period is set per company. Required fields carry a red *](screenshots/admin/33-onboard-plan-retention.png)
+
+![Acme Cloud Corp created: the form resets and the new company appears at the top of the directory (captured before the plan-range and retention fields were added)](screenshots/admin/07-create-tenant-success.png)
 
 If an e-mail is already registered anywhere on the platform the form keeps your input and reports "That email is already in use.":
 
@@ -303,12 +353,18 @@ The header shows the company name, "Created … · N accounts · N metrics · N 
 | Control | Effect |
 |---|---|
 | **Inspect workspace →** | Enters the client workspace as the Super Admin (Section 4) |
-| **Suspend company** | Two-step: the first click arms the button, which reads **Click again to confirm** for 4 seconds; the second click suspends. All sessions of the company's users are deleted and its users can no longer sign in. Audit: `tenant.suspend` |
-| **Activate company** | Shown instead while suspended; restores access. Audit: `tenant.activate` |
+| **Suspend company** | Two-step: the first click arms the button, which reads **Click again to confirm** for 4 seconds; the second click suspends. All sessions of the company's users are deleted and its users can no longer sign in. The suspension date is recorded and starts the delete-after clock. Audit: `tenant.suspend` |
+| **Activate company** | Shown instead while suspended; restores access and stops the delete-after clock. Audit: `tenant.activate` |
+
+Under the title a status line explains what will happen to the data: "No delete-after period set.", "If suspended, its data is deleted N days later (after an automatic backup).", or, once suspended, "Suspended {date}. All its data will be deleted on {date} (N days), after an automatic backup."
 
 ![The armed Suspend button: nothing happens unless it is clicked again within 4 seconds](screenshots/admin/13-tenant-suspend-confirm.png)
 
-**Company profile & plan.** Edit **Company name**, **Plan tier** and **Seat limit (used: N)**, then click **Save** ("Saved."). An empty name keeps the current name, an empty or zero seat limit keeps the current limit, and the field does not accept values below 1. The change is audited as `tenant.update` with `from` and `to` values. Lowering the seat limit below the number of active users does not disable anyone; it only blocks new users and re-enabling users until seats are free.
+**Company profile & plan.** Edit **Company name**, **Plan tier**, **Seat limit (used: N)** and **Delete after suspended (days)** (blank shows "keep"), then click **Save** ("Saved."). The seat limit must sit inside the tier's range; picking another tier moves it to that tier's minimum. The change is audited as `tenant.update` with `from` and `to` values, including the delete-after days.
+
+**Downgrades are allowed (downsizing).** You may move a client to a smaller tier, or a lower seat limit, even when more users are active than the new limit. Nobody is disabled: the form warns "N users are active: no one new can be added or re-enabled until it drops to M.", and new users and re-enabling are blocked until the client disables or deletes enough users. Older companies whose seat limit is outside their tier's range can still be renamed.
+
+![Tenant detail today: plan tier with its seat range, the delete-after field, the status line, Edit links on Company Admins and the Delete card at the bottom](screenshots/admin/34-tenant-detail-plan-retention.png)
 
 In the walkthrough the seat limit was raised from 15 to 20:
 
@@ -321,10 +377,14 @@ The **Company Admins** card lists every user of the tenant with the admin flag, 
 | Button | Effect | Message | Audit action |
 |---|---|---|---|
 | **Disable** / **Enable** | Sets the user's status; disabling deletes their sessions. Enabling is refused when the tenant is at its seat limit | "{email} disabled." / "{email} enabled." / "Seat limit reached (N)." | `user.disable` / `user.enable` |
-| **Reset password** | Generates a compliant temporary password and signs the user out everywhere | "Temporary password for {email}: Tmp-…" | `company_admin.reset_password` |
+| **Reset password** | Generates a compliant one-time password and signs the user out everywhere; they must choose their own at the next sign-in | "Temporary password for {email}: Tmp-…" | `company_admin.reset_password` |
 | **Revoke admin** | Removes the Company Admin flag (the user remains a normal user) | "{email} is no longer a Company Admin." | `company_admin.revoke` |
 
-**Create new Company Admin.** Enter **Full name** and **Email**, click **Create admin**. The server checks the e-mail format ("Name and a valid email are required."), uniqueness ("That email is already in use.") and seats ("Seat limit reached (N). Raise the limit first."). On success: "Company Admin created: {email} / temporary password: Tmp-…". Audit: `company_admin.create`.
+**Correct a Company Admin's name or sign-in e-mail.** Click **Edit** beside the name, change **Name** or **Sign-in email**, and click **Save**. The e-mail must stay unique ("That email is already used by another user.") and is stored in lower case. A new e-mail signs the person out everywhere; they sign in again with the new e-mail and the same password ("Saved. {name} now signs in with {email}."). Audit: `company_admin.update` with before and after. Calls for another company's users, or by anyone but the Super Admin, are refused.
+
+![Editing a Company Admin's name and sign-in e-mail](screenshots/admin/35-company-admin-edit.png)
+
+**Create new Company Admin.** Enter **Full name** and **Email**, click **Create admin**. The server checks the e-mail format ("Name and a valid email are required."), uniqueness ("That email is already in use.") and seats ("Seat limit reached (N). Raise the limit first."). On success: "Company Admin created: {email} / temporary password: Tmp-…" (a one-time password). Audit: `company_admin.create`.
 
 **Promote an existing user.** Choose an active, non-admin user in **Select user…** and click **Assign as Company Admin**: "{email} is now a Company Admin." Audit: `company_admin.assign`.
 
@@ -362,7 +422,12 @@ Create users top-down so each manager exists before their reports. For Acme: Tho
 
 ![The resulting reporting hierarchy (unlimited depth)](screenshots/admin/17-impersonation-hierarchy.png)
 
-Each user's detail page (`/w/admin/users/[id]`) adds **Profile & reporting line** (with loop prevention: "Reports To would create a loop in the hierarchy."), **Additional access (cross-scope)** for extra business units or specific accounts (**Save additional access**), **Reset password**, **Disable (no transfer)** / **Enable**, and **Offboarding: Transfer / Reassign Book & Direct Reports** with **Transfer & offboard**.
+Each user's detail page (`/w/admin/users/[id]`) adds **Profile & reporting line** (with loop prevention: "Reports To would create a loop in the hierarchy."), **Additional access (cross-scope)** for extra business units or specific accounts (**Save additional access**), **Reset password**, **Disable (no transfer)** / **Enable**, **Transfer accounts & direct reports** and **Delete user**. Transfer never deletes anyone, and a user can be deleted only after everything they own has been transferred. The Customer User Guide (section 2.2) walks through both; in short:
+
+| Card | What it does | Rules | Audit |
+|---|---|---|---|
+| **Transfer accounts & direct reports** | Moves all owned accounts and direct reports to one person, for a promotion, a team or project move, leave, training or an exit | Any active user can receive; the reporting manager is listed first as "(reporting manager)" but never pre-selected. **Disable {name} afterwards** is off by default. "Transferred N account(s) and M direct report(s) to {name}." | `user.offboard_transfer` |
+| **Delete user** | Removes the person and their sign-in e-mail from the database | Refused until accounts and direct reports are transferred; a **Reason** is required (Promotion, Transfer, Assigned a different project, Employee exit, Leave, Other + details); type the e-mail to confirm; not yourself; not the last active Company Admin. A verified backup is taken first; the audit log keeps the name as "deleted user ({name})"; the photo is removed | `user.delete` with reason and backup folder |
 
 ### 2.7 Load and verify the initial Excel data
 
@@ -376,7 +441,9 @@ Each user's detail page (`/w/admin/users/[id]`) adds **Profile & reporting line*
 
 ![Owner and unit value mapping, and the result: "Import complete: 6 created · 0 updated · 0 unchanged · 0 issue(s)"](screenshots/admin/19-impersonation-import-result.png)
 
-Row-level problems never abort the whole file; they are listed, for example "Row 4 (Name): unknown owner — skipped" or a value error such as "\"abc\" is not a valid number for NPS". Up to 50,000 rows per file are accepted ("Too many rows (max 50,000 per file).").
+Two checks happen before anything is imported. **Duplicate names:** every account name that appears more than once (ignoring case and spacing) is listed with each row's values; the import stays blocked until a row is chosen for each name, or the name is skipped (shortcuts: keep the first / keep the last / skip all). Nothing is merged silently, and the server refuses duplicates that still arrive. **Ambiguous dates:** if a renewal date such as `03/04/2027` can be read two ways, the preview asks how dates are written in the file (day first for India / UK, month first for US) and shows how sample rows will be saved. Impossible dates and two-digit years are refused.
+
+Row-level problems never abort the whole file; they are listed, for example "Row 4 (Name): unknown owner — skipped" or a value error such as "\"abc\" is not a valid number for NPS". Every value of a row is checked before the row is written, so a row with one bad number is skipped as a whole instead of being half-imported. Up to 50,000 rows per file are accepted ("Too many rows (max 50,000 per file)."), and one import per company runs at a time.
 
 **Step 4: Verify.** Open **Overview** and **Accounts** and check the counts and health against the client's expectations:
 
@@ -390,21 +457,21 @@ Note that **Lumen Edu Group** scores 70 (inside the Green band) but is shown **R
 
 1. Exit inspection with **Exit to Platform Console** (Section 4.4).
 2. Send the Company Admin their e-mail address and initial or temporary password through a secure channel, and the sign-in URL.
-3. Ask them to sign in and change the password under **My profile**; the new password must meet the policy.
+3. Tell them the password works once: at the first sign-in Retentia asks them to choose their own (**Choose your password**), which must meet the policy.
 4. Confirm the audit trail (Section 5.1).
 
 ### 2.9 Onboarding checklist
 
 | ✔ | Step | Where | Audit action to expect |
 |---|---|---|---|
-| ☐ | Company created with plan and seats | `/platform` | `tenant.create` |
+| ☐ | Company created with plan, seats and delete-after period | `/platform` | `tenant.create` |
 | ☐ | Plan/seats adjusted if needed | `/platform/tenants/[id]` | `tenant.update` |
 | ☐ | Second Company Admin created or promoted | `/platform/tenants/[id]` | `company_admin.create` / `company_admin.assign` |
 | ☐ | Roles and business units created | `/w/admin/org` | `role.create`, `bu.create` |
 | ☐ | Users created with reporting lines | `/w/admin/users` | `user.create` |
 | ☐ | Initial data imported and scores verified | `/w/admin/import`, `/w` | `account.import`, `import.complete` |
 | ☐ | Inspection exited | banner | `tenant.inspect.exit` |
-| ☐ | Credentials delivered securely; client asked to change password | outside the app | `user.password.change` (when the client does it) |
+| ☐ | Credentials delivered securely | outside the app | `user.password.set_first` and `auth.login.success` when the client signs in |
 
 ---
 
@@ -429,9 +496,10 @@ Legend: ✅ allowed · ◐ limited to their visibility scope · ❌ not availabl
 |---|---|---|---|---|
 | **Platform Console** | | | | |
 | Open `/platform`, list all companies | ✅ | ❌ (redirected to `/w`) | ❌ | ❌ |
-| Create, rename, re-plan, change seats of a company | ✅ | ❌ | ❌ | ❌ |
+| Create, rename, re-plan, change seats and delete-after period of a company | ✅ | ❌ | ❌ | ❌ |
 | Suspend / activate a company | ✅ | ❌ | ❌ | ❌ |
-| Create, promote, revoke, disable/enable, reset Company Admins | ✅ | ❌ | ❌ | ❌ |
+| **Back up and delete now** (a whole company) | ✅ | ❌ | ❌ | ❌ |
+| Create, promote, revoke, disable/enable, reset Company Admins; edit their name and sign-in e-mail | ✅ | ❌ | ❌ | ❌ |
 | Inspect (impersonate) a client workspace | ✅ | ❌ | ❌ | ❌ |
 | Platform Audit Log | ✅ | ❌ | ❌ | ❌ |
 | Platform Settings (brand, domain, Super Admin login) | ✅ | ❌ | ❌ | ❌ |
@@ -443,6 +511,7 @@ Legend: ✅ allowed · ◐ limited to their visibility scope · ❌ not availabl
 | **Workspace: account data** | | | | |
 | Create account records, edit name/owner/unit/renewal and the customer Parent / Child hierarchy | ✅ while inspecting | ✅ | ❌ ("Only Company Admins and people leaders can create accounts.") | ◐ within subtree |
 | Assign account owner | ✅ any user | ✅ any user | ❌ | ◐ users in own subtree ("You can only assign owners within your team.") |
+| Bulk reassign ticked accounts to one owner | ✅ while inspecting | ✅ any active user | ❌ | ◐ visible accounts, owners in own subtree |
 | Update metrics marked **CSM & Manager updatable** | ✅ | ✅ | ◐ visible accounts | ◐ visible accounts |
 | Update metrics marked **Import / Admin only** | ✅ | ✅ | ❌ ("{metric} is updated via data import / admin only.") | ❌ |
 | Delete an account (its Child accounts become top-level; nothing else is deleted) | ✅ while inspecting | ✅ | ❌ | ❌ |
@@ -450,13 +519,15 @@ Legend: ✅ allowed · ◐ limited to their visibility scope · ❌ not availabl
 | Keep a Child's CSM inherited from a Parent owner outside their team | ✅ | ✅ | ❌ | ◐ the Parent's own CSM only |
 | **Workspace: administration** (`/w/admin/*`) | | | | |
 | Import Excel / CSV, download template | ✅ while inspecting | ✅ | ❌ | ❌ |
-| Users & Access (create, edit, grants, disable, reset, offboard) | ✅ while inspecting | ✅ (cannot disable themself or remove their own admin flag) | ❌ | ❌ |
+| Users & Access (create, edit, grants, disable, reset, transfer) | ✅ while inspecting | ✅ (cannot disable themself or remove their own admin flag) | ❌ | ❌ |
+| Delete a user (after transfer, with a reason) | ✅ while inspecting | ✅ (not themself, not the last active Company Admin) | ❌ | ❌ |
 | Roles & internal Business Units (incl. nesting units, unit country and industry sector) | ✅ while inspecting | ✅ | ❌ | ❌ |
 | Set a user's designation and country | ✅ while inspecting | ✅ | ❌ | ❌ |
 | Metric Registry, Health Rules, Scoring & Schedule, Recalculate all | ✅ while inspecting | ✅ | ❌ | ❌ |
 | Company Audit Log | ✅ while inspecting | ✅ | ❌ | ❌ |
 | **Own account** | | | | |
 | Change own password (policy enforced) | ✅ Platform Settings | ✅ My profile | ✅ My profile | ✅ My profile |
+| Authenticator-app code at sign-in | ✅ required | ❌ not used | ❌ not used | ❌ not used |
 | Edit own profile details and photo / avatar | ❌ (not while inspecting) | ✅ My profile | ✅ My profile | ✅ My profile |
 | Seat consumed in the tenant | ❌ (outside every tenant) | ✅ | ✅ | ✅ |
 
@@ -532,12 +603,14 @@ node scripts/e2e-hierarchy.mjs
 
 | Client report | Where to look while inspecting | Typical fix |
 |---|---|---|
-| "A user can't sign in" | **Users & Access**: is the user Disabled? Platform tenant detail: is the company Suspended? | **Enable** the user (needs a free seat), or **Reset password** and send the temporary password |
-| "We can't add more users" | Subtitle "N of M seats used" | Raise **Seat limit** on the tenant detail page (exit first, or open it in the Platform Console) |
+| "A user can't sign in" | **Users & Access**: is the user Disabled? Platform tenant detail: is the company Suspended? **Company Audit Log**, search "auth.login": wrong password, or locked? | **Enable** the user (needs a free seat), or **Reset password** and send the one-time password. A lock after 5 wrong passwords lifts by itself after 15 minutes |
+| "We can't add more users" | Subtitle "N of M seats used" | Raise **Seat limit** (or the plan tier) on the tenant detail page (exit first, or open it in the Platform Console) |
+| "We're downsizing" | Accounts list, Users & Access | Tick accounts and **Reassign** them in bulk, **Transfer** a leaver's book, then **Delete user**; lower the plan if agreed |
 | "A CSM can't see an account" | Account owner, unit, the CSM's reporting line and **Additional access** | Correct the owner or reporting line, or grant the unit/account |
 | "A manager sees too much" | Their subtree in **Reporting hierarchy**, their grants | Fix **Reports to** or remove grants |
 | "A score looks wrong" | **Accounts** → the account: base score, fired rules with points and condition, band vs flag | Explain flag escalation, or correct the rule in **Health Rules** / thresholds in **Scoring & Schedule**, then **Recalculate** |
-| "The import failed for some rows" | Import result list (row numbers and reasons) | Fix owners/units/values in the file and re-import; matching is by account name, so re-importing updates instead of duplicating |
+| "The import failed for some rows" | Import result list (row numbers and reasons) | Fix owners/units/values in the file and re-import; matching is by account name, so re-importing updates instead of duplicating. Duplicate names and ambiguous dates must be resolved in the preview |
+| "A renewal date is a day off" | Account page, Renewal date | Fixed in the 16 December release (dates are calendar days in India time). Re-enter the date once |
 | "A field can't be edited by CSMs" | **Metric Registry**: updated by "Import / Admin" vs "CSM & Manager" | Change the metric's editable-by setting |
 | "Who changed this?" | **Company Audit Log** and the account's own log | Read actor, time and before → after details |
 
@@ -560,7 +633,7 @@ Always exit explicitly when you are done. Leaving a tab open in inspection mode 
 
 ---
 
-## Section 5: Audit Logging, Platform Settings, SQLite Backups & Incident Recovery
+## Section 5: Audit Logging, Platform Settings, Backups, Incident Recovery & Data Retention
 
 ### 5.1 Audit logging
 
@@ -571,11 +644,13 @@ Always exit explicitly when you are done. Leaving a tab open in inspection mode 
 | `platform` | Platform Console actions, inspection start/exit, Super Admin password change | **Platform Audit Log** |
 | `company` | Actions inside a workspace | **Company Audit Log** of that tenant; when `via_impersonation = 1` also the **Platform Audit Log** |
 
-**Platform Audit Log** (`/platform/audit`) shows every platform-scope row plus every company-scope row made while inspecting, newest first, latest 500. Filter with the company dropdown ("All companies" or one company) and the free-text box "Search action or details" (matches the action name or the details), then click **Filter**. Columns: **When**, **Actor** (with the amber "Super Admin (inspecting)" badge where applicable), **Company** ("Platform" for platform-wide rows), **Action**, **Details** (JSON details are flattened into "key: value" pairs).
+**Platform Audit Log** (`/platform/audit`) shows every platform-scope row plus every company-scope row made while inspecting, newest first, latest 500. Filter with the company dropdown ("All companies" or one company) and the free-text box "Search action or details" (matches the action name or the details). Filters apply on their own: a dropdown at once, the search box after a short pause or on Enter; **Clear** appears while a filter is set. Columns: **When**, **Actor** (with the amber "Super Admin (inspecting)" badge where applicable), **Company** ("Platform" for platform-wide rows), **Action**, **Details** (JSON details are flattened into "key: value" pairs).
 
 ![Platform Audit Log after the Acme onboarding](screenshots/admin/24-platform-audit-log.png)
 
 ![Filtered to Acme Cloud Corp with "tenant." to show the lifecycle: create, update, inspect start and exit](screenshots/admin/25-platform-audit-filtered.png)
+
+![Searching "tenant.purge": the entry that survives a company's deletion, with who, when, row counts and the archive folder](screenshots/admin/39-platform-audit-purge.png)
 
 The client sees its own side of the same story in **Company Audit Log** (`/w/admin/audit`):
 
@@ -600,13 +675,14 @@ The client sees its own side of the same story in **Company Audit Log** (`/w/adm
 
 | Area | Actions |
 |---|---|
-| Companies | `tenant.create`, `tenant.update`, `tenant.suspend`, `tenant.activate` |
-| Company Admins (platform) | `company_admin.create`, `company_admin.assign`, `company_admin.revoke`, `company_admin.reset_password`, `user.enable`, `user.disable` |
+| Sign-in | `auth.login.success`, `auth.login.failure` (with reason), `auth.login.locked`, `auth.mfa.enrolled`, `auth.mfa.success`, `auth.mfa.failure`, `user.password.set_first`, `auth.recovery.unlock` / `.password` / `.authenticator` / `.all` |
+| Companies | `tenant.create`, `tenant.update`, `tenant.suspend`, `tenant.activate`, `tenant.purge.manual`, `tenant.purge.retention`, `tenant.purge.failed` |
+| Company Admins (platform) | `company_admin.create`, `company_admin.assign`, `company_admin.revoke`, `company_admin.reset_password`, `company_admin.update`, `user.enable`, `user.disable` |
 | Inspection | `tenant.inspect.start`, `tenant.inspect.exit` |
 | Platform | `platform.settings.update`, `user.password.change` |
 | Organisation (company) | `role.create`, `role.rename`, `role.delete`, `bu.create`, `bu.rename`, `bu.delete` |
-| Users (company) | `user.create`, `user.update` (field-by-field before → after), `user.access_grants.set`, `user.enable`, `user.disable`, `user.reset_password`, `user.offboard_transfer`, `user.password.change` |
-| Accounts & data | `account.create`, `account.update`, `account.metric.update`, `account.delete`, `account.import`, `import.complete`, `scores.recalculate_all` |
+| Users (company) | `user.create`, `user.update` (field-by-field before → after), `user.access_grants.set`, `user.enable`, `user.disable`, `user.reset_password`, `user.offboard_transfer`, `user.delete`, `user.password.change`, `user.profile.update`, `user.avatar.*` |
+| Accounts & data | `account.create`, `account.update` (bulk moves read "… (bulk reassignment)"), `account.metric.update`, `account.delete`, `account.import`, `import.complete`, `scores.recalculate_all` |
 | Configuration | `metric.create`, `metric.update`, `metric.delete`, `rule.save`, `rule.delete`, `rule.activate`, `rule.deactivate`, `settings.update` |
 
 The screens show the latest 500 rows. For older history query the database directly (read-only), for example:
@@ -615,7 +691,9 @@ The screens show the latest 500 rows. For older history query the database direc
 node -e 'const D=require(`better-sqlite3`);const d=new D(`data/retentia.db`,{readonly:true});console.table(d.prepare(`SELECT created_at,actor_email,action,details FROM audit_log WHERE scope=? ORDER BY id DESC LIMIT 50`).all(`platform`))'
 ```
 
-Timestamps are stored in UTC (`datetime('now')`) and shown in the viewer's local time zone.
+Timestamps are stored in UTC (`datetime('now')`) and shown in India time (IST).
+
+When a user is deleted their e-mail address is removed from the audit trail too: their entries then read "deleted user ({name})".
 
 ### 5.2 Platform Settings
 
@@ -640,48 +718,53 @@ Click **Save settings**. Messages: "Platform settings saved.", "Brand name and d
 
 ![The new-password field enforces the same policy: "newpass1" is missing an uppercase letter and a special character](screenshots/admin/27-platform-settings-password-policy.png)
 
-**First-day hardening:** sign in with the one-time password, choose your own password and set up your authenticator app (both required), optionally move the login to a named address, and set the brand name and domain.
+**First-day hardening:** sign in with the one-time password, choose your own password and set up your authenticator app (both required), write the setup key down somewhere safe, optionally move the login to a named address, and set the brand name and domain.
 
-### 5.3 SQLite backups
+### 5.3 Backups and restore
 
-The whole platform state is one SQLite database in WAL mode: `data/retentia.db` plus `data/retentia.db-wal` and `data/retentia.db-shm` while the app is running (or the path in `RETENTIA_DB_PATH`). Copying only `retentia.db` while the server runs can miss recent writes still held in the `-wal` file.
+The whole platform state is one SQLite database in WAL mode: `data/retentia.db` plus `data/retentia.db-wal` and `data/retentia.db-shm` while the app is running (or the path in `RETENTIA_DB_PATH`), and the uploaded profile photos in `data/uploads/` beside it. Copying only `retentia.db` while the server runs can miss recent writes still held in the `-wal` file, so use the scripts below.
 
-**Recommended: online backup (server can stay up).** `better-sqlite3`'s backup API produces a consistent single-file copy:
-
-```powershell
-New-Item -ItemType Directory -Force data\backups | Out-Null
-node -e 'const D=require(`better-sqlite3`);const d=new D(`data/retentia.db`);const f=`data/backups/retentia-`+new Date().toISOString().replace(/[:.]/g,`-`)+`.db`;d.backup(f).then(()=>console.log(`Backup written:`,f))'
-```
-
-**Alternative: cold copy.** Stop the server (Ctrl+C in its terminal), then copy all three files together:
+**Take a backup (server can stay up).**
 
 ```powershell
-Copy-Item data\retentia.db* -Destination data\backups\ -Force
+npm run db:backup
 ```
 
-**Verify a backup.**
+`scripts/backup.mjs` uses SQLite's online backup, so the copy is consistent even during an import. Each run writes `data/backups/backup-<India time>/` with:
+
+| File | Content |
+|---|---|
+| `retentia.db` | Consistent copy of the database, checked with `PRAGMA integrity_check` before it is called a backup |
+| `uploads/` | Copy of the uploaded files (profile photos) |
+| `manifest.json` | Row counts per table, SHA-256 of every file, and the git commit the backup was taken at |
+
+It keeps the newest 30 backups (older ones are deleted) and writes an `OK` or `FAILED` line to `data/backups/backup.log`; the exit code is non-zero on failure, so a scheduler can alert on it.
+
+**Keep a copy off this machine.** A backup on the same disk does not survive a disk failure or theft. Set `RETENTIA_BACKUP_COPY_TO` to a OneDrive / Google Drive synced folder or a network share and every backup is copied there too.
+
+**Prove the backup restores.**
 
 ```powershell
-node -e 'const D=require(`better-sqlite3`);const d=new D(process.argv[1],{readonly:true});console.log(d.pragma(`integrity_check`,{simple:true}),d.prepare(`SELECT COUNT(*) n FROM tenants`).get())' data\backups\retentia-YYYY-MM-DD.db
+npm run db:restore-test
 ```
 
-The first value must be `ok`.
-
-**Profile photos are files, not database rows.** Uploaded avatars live in `data/uploads/avatars/` beside the database file. Include that folder in every backup and restore it together with the database, otherwise users' photos show as initials (preset avatars ship with the app in `public/avatars/` and need no backup):
-
-```powershell
-Copy-Item data\uploads -Destination data\backups\uploads-$(Get-Date -Format yyyyMMdd) -Recurse -Force
-```
-
-**Schedule.** Back up before every onboarding batch, before upgrades and before any bulk import or offboarding; daily otherwise. Keep at least 7 daily and 4 weekly copies off the machine. Backups contain bcrypt password hashes and customer data: store them encrypted with the same care as the live system.
+`scripts/restore-test.mjs` restores the newest backup (or a folder you name) into a temporary folder and checks checksums, integrity, foreign keys and row counts, without touching the live data. It exits 1 if the backup is damaged.
 
 **Restore.**
 
 1. Stop the server.
-2. Move the current `data/retentia.db`, `retentia.db-wal` and `retentia.db-shm` aside (do not delete them until the restore is confirmed).
-3. Copy the chosen backup to `data/retentia.db`, and the matching `uploads` copy to `data/uploads`.
-4. Start the server (`npm run dev`, or `npm start` for production) and sign in. All sessions in the backup are older than 10 minutes, so everyone signs in again.
+2. Dry run first: `node scripts/restore.mjs data/backups/<folder>` shows what would happen.
+3. Restore: `node scripts/restore.mjs data/backups/<folder> --yes`. It tests the backup first, keeps the current database as `data/pre-restore-<time>.db`, then restores the database and the uploads.
+4. Start the server and sign in. All sessions in the backup are older than 10 minutes, so everyone signs in again.
 5. Check **Companies**, a sample tenant and the **Platform Audit Log**.
+
+**Schedule.** Back up before every onboarding batch, before upgrades and before any bulk import, offboarding or deletion; daily otherwise. On Windows a daily task can run the backup and the restore test together, for example:
+
+```powershell
+schtasks /Create /SC DAILY /ST 02:00 /TN "Retentia backup" /TR "cmd /c cd /d <app folder> && node scripts/backup.mjs && node scripts/restore-test.mjs"
+```
+
+Backups contain bcrypt password hashes and customer data: store them encrypted, with the same care as the live system.
 
 ⚠️ `npm run db:reset` deletes the database and creates an empty one with only the Super Admin. Never run it on a live system. `scripts/seed-demo.mjs` deletes and recreates the demo tenants "Northstar Cloud" and "Helix Robotics" and signs the Super Admin out.
 
@@ -689,32 +772,121 @@ Copy-Item data\uploads -Destination data\backups\uploads-$(Get-Date -Format yyyy
 
 | Incident | Immediate action | Recovery | Verify |
 |---|---|---|---|
-| **Client user locked out** | Check user status and company status | Company Admin (or you, inspecting) clicks **Enable** or **Reset password** | User signs in; `user.enable` / `user.reset_password` in the log |
+| **Client user locked out** | Check user status, company status, and `auth.login.*` entries in the Company Audit Log | If locked after wrong passwords, wait 15 minutes; otherwise the Company Admin (or you, inspecting) clicks **Enable** or **Reset password** | User signs in; `auth.login.success` in the log |
 | **Client's only Company Admin left or forgot password** | Open the tenant detail page | **Reset password** for the admin, or **Create admin** / **Assign as Company Admin** for a replacement; **Disable** the leaver | New admin signs in; `company_admin.*` rows |
+| **Company Admin's e-mail changed** (new domain, typo) | Tenant detail → **Edit** beside the name | Change **Sign-in email**; they sign in with the new e-mail and the same password | `company_admin.update` |
 | **Suspected compromised client account** | **Disable** the user (sessions are deleted at once) or **Suspend company** for a tenant-wide incident | Reset passwords, review **Company Audit Log**, re-enable | Audit shows no further actions from the account |
-| **Company suspended by mistake** | Tenant detail → **Activate company** | Users sign in again (their old sessions were deleted) | `tenant.activate` |
-| **Seat limit blocks onboarding** | Tenant detail → raise **Seat limit** | Retry adding the user | `tenant.update` with from/to seats |
-| **Super Admin password forgotten** | On the server, with a backup taken first, set a new compliant hash (below) | Sign in and change it again in **Platform Settings** | `user.password.change` |
-| **Super Admin account suspected compromised** | Stop the server; take a backup for forensics | Reset the password hash (below), start the server, review **Platform Audit Log** for unexpected `tenant.*`, `company_admin.*` and inspection rows | No unexplained rows after the reset |
+| **Many failed sign-ins from one address** | Platform / Company Audit Log, search "auth.login" | The IP is blocked for 15 minutes automatically; if it continues, block it at the firewall or proxy | `auth.login.locked` entries stop |
+| **Company suspended by mistake** | Tenant detail → **Activate company** (this also stops the delete-after clock) | Users sign in again (their old sessions were deleted) | `tenant.activate` |
+| **Company deleted by mistake** | Stop the server | The verified backup taken just before is in `data/archives/<company>-<time>/backup-…/`: restore it with `node scripts/restore.mjs <that folder> --yes` (this restores the whole database to that moment) | The company is back; check later changes by other companies |
+| **Seat limit blocks onboarding** | Tenant detail → raise **Seat limit** or the plan tier | Retry adding the user | `tenant.update` with from/to seats |
+| **Super Admin password forgotten, locked out, or phone lost** | Use the recovery tool on the server (Section 5.7) | Sign in with the one-time password and/or set up the authenticator again | `auth.recovery.*` in the Platform Audit Log |
+| **Super Admin account suspected compromised** | Stop the server; take a backup for forensics | Run the recovery tool with option 4 (new password and new authenticator), start the server, review the **Platform Audit Log** for unexpected `tenant.*`, `company_admin.*` and inspection rows | No unexplained rows after the reset |
 | **Accidental data change (account deleted, bad import)** | Stop further edits; find the rows in the **Company Audit Log** | Re-import corrected data, or restore the last good backup (5.3). Account deletion is permanent in the app | Account counts and scores match the client's records |
-| **Database corruption or disk failure** | Stop the server; copy the damaged files aside | Restore the most recent backup that passes `integrity_check` | `integrity_check` = `ok`; sign-in works |
+| **Database corruption or disk failure** | Stop the server; copy the damaged files aside | Restore the most recent backup that passes `npm run db:restore-test` | Sign-in works; spot-check a tenant |
 | **Users repeatedly see "Your session has expired…"** | Confirm they are idle for 10 minutes; check the server clock | Explain the 10-minute policy; for long form work, navigate between pages | Banner appears only after real inactivity |
 
-**Resetting the Super Admin password from the server** (replace the example password with a new one that meets the policy):
+### 5.5 Company data retention and deletion
 
-```powershell
-node -e 'const D=require(`better-sqlite3`);const b=require(`bcryptjs`);const d=new D(`data/retentia.db`);const r=d.prepare(`UPDATE users SET password_hash=?, status=? WHERE is_super_admin=1`).run(b.hashSync(process.argv[1],10),`active`);d.prepare(`DELETE FROM sessions WHERE user_id IN (SELECT id FROM users WHERE is_super_admin=1)`).run();console.log(`updated`,r.changes)' "New@Passw0rd!"
-```
+Retentia deletes a client's data only in two ways, and both take a verified backup first.
 
-Do not use `SUPERADMIN_PASSWORD` with `npm run db:init` for this: it only seeds a Super Admin when none exists and never changes an existing one.
+**1. Automatically, after the agreed period of suspension.** Each company has **Delete data after suspended for (days)** (`retention_days`), set at onboarding and editable on the company page, as agreed in the client's contract. Blank means keep until you delete it by hand.
 
-### 5.5 Environment reference
+- Suspending a company records the date (`suspended_at`); reactivating clears it.
+- The directory shows "Data deleted {date}" under a suspended company's status, and the company page says "Suspended {date}. All its data will be deleted on {date} (N days), after an automatic backup."
+- The server checks every hour (`instrumentation.ts`) and deletes every suspended company whose period has passed. If the backup fails, nothing is deleted and `tenant.purge.failed` is written to the Platform Audit Log.
+
+![A suspended company with a 30-day period: the status line shows the deletion date](screenshots/admin/36-tenant-suspended-deletion-date.png)
+
+**2. Immediately, by the Super Admin (override).** At the bottom of the company page, **Delete company and all its data now** deletes the company without waiting for the period: type the company name exactly to confirm ("Type the company name exactly (…) to confirm.") and click **Back up and delete now**. Use it when a client asks for immediate deletion under their agreement.
+
+![The delete-now card: the name must be typed exactly](screenshots/admin/37-delete-company-now.png)
+
+![After deletion: the Companies page confirms it and points to the backup](screenshots/admin/38-company-deleted.png)
+
+**What every deletion does** (`lib/retention.ts`):
+
+1. Records what is about to be deleted: row counts per table, the list of users (name, e-mail, status) and account names.
+2. Takes a verified backup of the whole database and uploads with `scripts/backup.mjs` into `data/archives/<company>-<time>/`, and writes `deleted-data.json` beside it (company, time, who, why, row counts, users, accounts): the basis for a data-destruction certificate. **No backup, no deletion.**
+3. Deletes the company and everything in it in one transaction: users, sessions, roles, units, accounts, metrics, values, rules, history, grants and its company audit log. Any Super Admin inspecting it is moved out.
+4. Removes the users' uploaded photos.
+5. Writes one Platform Audit Log entry that is not tied to the company, so it survives: `tenant.purge.manual` (with the Super Admin's e-mail) or `tenant.purge.retention` (actor "system (retention schedule)"), with the company name, user and account counts, row counts and the archive folder.
+
+⚠️ The archive is a full copy of the database at that moment and contains the deleted company's data. Keep the `data/archives/` folder as protected as the backups, and delete an archive when your agreement with the client says its data must be destroyed completely.
+
+Set `RETENTIA_RETENTION_SCHEDULE=off` to switch the hourly check off (for example on a test copy), or `RETENTIA_RETENTION_INTERVAL_MS` to change how often it runs.
+
+### 5.6 Environment reference
 
 | Variable | Effect |
 |---|---|
-| `RETENTIA_DB_PATH` | Path of the SQLite file (default `data/retentia.db`) |
+| `RETENTIA_DB_PATH` | Path of the SQLite file (default `data/retentia.db`); uploads, backups and archives go beside it |
 | `SUPERADMIN_PASSWORD` | Password used when the Super Admin is first seeded (no default: a one-time password is generated and printed if unset; it must be changed at first sign-in) |
 | `NODE_ENV=production` | Set by `npm start`; adds the `Secure` attribute to session cookies |
+| `RETENTIA_HTTPS=1` | Adds `upgrade-insecure-requests` to the Content-Security-Policy; set it when the site is served over HTTPS |
+| `RETENTIA_BACKUP_DIR` | Where `scripts/backup.mjs` writes backups (default `data/backups`) |
+| `RETENTIA_BACKUP_KEEP` | How many backup folders to keep (default 30) |
+| `RETENTIA_BACKUP_COPY_TO` | Optional second, off-machine location for every backup (also used for the backup before a deletion) |
+| `RETENTIA_RETENTION_SCHEDULE=off` | Switches off the hourly data-retention check |
+| `RETENTIA_RETENTION_INTERVAL_MS` | How often the retention check runs (default one hour, minimum 10 seconds) |
+
+"Today" and displayed times use India time (`APP_TIME_ZONE = "Asia/Kolkata"` in `lib/dates.ts`) wherever the server runs.
+
+### 5.7 Super Admin recovery (locked out, forgotten password, lost phone)
+
+These fixes cannot be done from the website. They need someone at the computer that runs Retentia. The plain-language guide is `docs/Super-Admin-Recovery-Guide.md`; the short version:
+
+1. On the server, open the `retentia\scripts` folder and double-click **Recover-Super-Admin.cmd**.
+2. Choose the problem:
+
+| Option | Use when | What it does |
+|---|---|---|
+| 1 | "Too many failed sign-in attempts" | Unlocks the e-mail (and any IP block); sign in with the normal password |
+| 2 | Password forgotten | Shows a new **one-time password** once; Retentia asks for a new password at the next sign-in |
+| 3 | Phone or authenticator lost | Removes the old authenticator; the next sign-in shows a new setup key |
+| 4 | Both | Options 2 and 3 together |
+
+3. Every option signs the Super Admin out on all devices and writes `auth.recovery.<mode>` to the Platform Audit Log. The one-time password is never written to a file.
+
+For IT: `node scripts/recover-superadmin.mjs <unlock|password|authenticator|all> [email]` does the same from a terminal (give the e-mail if there is more than one Super Admin) and works while the app runs. The older `node scripts/reset-superadmin-mfa.mjs` still works and equals `authenticator`. Do not use `SUPERADMIN_PASSWORD` with `npm run db:init` for recovery: it only seeds a Super Admin when none exists.
+
+---
+
+## Section 6: Giving testers online access (Cloudflare quick tunnel)
+
+For user testing, a separate **tester copy** of Retentia can be reached from the internet at no cost while the PC stays on. It is for testing with demo data only, never for real client data.
+
+| Part | Where | Notes |
+|---|---|---|
+| Tester copy of the app | `cs-health-platform\retentia-tester` | A separate checkout of the same code with its own production build and its own database (`retentia-tester\data\retentia.db`, seeded with the Northstar Cloud demo tenant). Your own app on port 3000 and its database are not touched |
+| Tester server | port 3100 | `next start -p 3100` with `RETENTIA_DB_PATH` pointing at the tester database |
+| Public link | Cloudflare quick tunnel (`cloudflared`) | No Cloudflare account needed. The `https://….trycloudflare.com` link changes every time the tunnel starts; it is printed and saved to `retentia-tester\data\tunnel-url.txt` |
+| Tester sign-ins | `retentia-tester\data\` (a private file) | One-time passwords for the tester accounts. Share each privately with the tester; never post them in a chat or a document |
+
+**Start** (from PowerShell on the PC):
+
+```powershell
+powershell -ExecutionPolicy Bypass -File "C:\Users\NAGENDRA PRASAD\cs-health-platform\start-retentia-tester.ps1"
+```
+
+It starts the tester app on port 3100 (unless it is already running), opens the tunnel and prints the public link. Send that link to the testers.
+
+**Stop:**
+
+```powershell
+powershell -ExecutionPolicy Bypass -File "C:\Users\NAGENDRA PRASAD\cs-health-platform\stop-retentia-tester.ps1"
+```
+
+It closes the tunnel and the tester app; port 3000 is left alone. The tester copy is not started automatically when the PC restarts.
+
+**Update the tester copy with new code:** pull the latest code into `retentia-tester` (`git pull`), rebuild (`node node_modules/next/dist/bin/next build`), then stop and start it again.
+
+**Good practice while the link is live**
+
+- Keep the PC on and awake; the link stops working when the PC sleeps or the tunnel stops.
+- Only demo data (`.demo` e-mail addresses) belongs in the tester copy.
+- Everything else in this manual still applies: one-time passwords, lockout, the 10-minute timeout and the security headers. The lockout counts each tester by the address the tunnel forwards.
+- Stop the tunnel when testing ends; a new start gives a new link, so old links stop working.
 
 ---
 
@@ -752,3 +924,39 @@ It signs in to the Northstar Cloud demo tenant, builds a small internal unit hie
 The screenshots of customer Parent / Child account hierarchies (`docs/screenshots/workspace/40-…` to `50-…`) are captured by `scripts/e2e-hierarchy.mjs` while it runs its checks on a temporary copy of the database (section 3.4); set `SHOTS=0` to skip them.
 
 The PDF and Word editions of this manual are built from this Markdown file with `docs/tools/build-manual.mjs` (see the header of that script).
+
+The screenshots of the 16 December release (`docs/screenshots/admin/30-…` to `39-…` and `docs/screenshots/workspace/51-…` to `60-…`) come from one script that makes its own scratch copy of the database, runs a production server on port 3400 against it and deletes the copy afterwards; the live database is only read:
+
+```powershell
+node node_modules/next/dist/bin/next build
+node docs/tools/capture-release-20261216.mjs
+```
+
+In the copy it removes companies that are not demo data, sets a random password that is never printed for the demo users it signs in as, and clears the Super Admin's authenticator so the set-up page can be captured (the key is blurred). Screenshots taken before 16 December still show the older forms in places (for example the onboarding form without plan ranges and the separate **Filter** buttons); the text of this manual describes the current behaviour.
+
+## Appendix B: Change log since the 14 December edition
+
+Every change below is a separate commit in the Retentia git repository (16 December 2026) with its own automated test in `tests/security`. The *Retentia Technical Blueprint* has the full commit-by-commit log.
+
+| Commit | Change | Where in this manual |
+|---|---|---|
+| `4209354` | No published or built-in passwords; every handed-over password is one-time and must be replaced at first sign-in; accounts on published passwords rotated | 1.2, 1.3, 2.3, 2.8 |
+| `f8c33c1` | Sign-in lockout (5 per e-mail, 20 per IP, 15 minutes) and sign-in audit | 1.2, 5.1, 5.4 |
+| `5628a8f` | Super Admin authenticator-app (TOTP) sign-in | 1.2, 2.2, 5.2 |
+| `92c4f6f` | Browser security headers on every response | 1.1, 1.2 |
+| `7ed35e3` | Spreadsheet formula-injection guard in names and CSV exports | 1.2 |
+| `b5c889e` | Length limits on all text input; safe Excel exports | 1.2 |
+| `857ca29` | Renewal dates are calendar days in India time; Days to Renewal counts down daily; date-order choice on import | 1.2, 2.7 |
+| `cf035bf` | Duplicate rows in an import are shown and chosen, never merged | 2.7 |
+| `711ff8f` | Number fields: ranges and strict parsing; whole rows validated before writing | 1.2, 2.7 |
+| `29dca5a` | Imports and rescoring run in slices so other companies are not frozen | 1.2 |
+| `00bc8ff` | Backup with off-site copy and rotation, restore test and restore scripts | 5.3 |
+| `ed70dc9` | Red * on every required field | 2.3 (screenshots) |
+| `133a885` | Filters apply on their own, with a Clear button | 5.1 |
+| `4ad24e1` | Super Admin recovery tool and plain-language guide | 5.7 |
+| `c7954cf` | Super Admin edits a Company Admin's name and sign-in e-mail | 2.5 |
+| `bc89192` | Per-company retention after suspension, backup before deletion, delete now | 2.3, 2.4, 5.5 |
+| `3f72ea7` | Plan tiers set the seat range; downgrades allowed | 2.3, 2.4 |
+| `2f3d0e6` | Transfer never deletes; Delete user after hand-over, with a reason | 2.6, 3.2 |
+| `38afe6c` | Tick several accounts and reassign them to one owner | 3.2, 4.3 |
+| (outside the app) | Tester copy on port 3100 with a Cloudflare quick tunnel | Section 6 |
