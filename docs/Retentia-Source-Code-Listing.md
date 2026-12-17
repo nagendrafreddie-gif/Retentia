@@ -5,7 +5,7 @@
 # Retentia Source Code Listing
 
 > **Companion to:** *Retentia Technical Blueprint* (Part 4 explains the structure)
-> **Snapshot:** working tree of 17 December 2026 (git `283833a` plus the profile-photo route that `.gitignore` currently excludes) · 107 files · 8,462 lines
+> **Snapshot:** working tree of 17 December 2026 (git `283833a` plus the profile-photo route that `.gitignore` currently excludes) · 107 files · 8,545 lines
 > **Not included:** tests (`tests/security`), demo/video scripts, generated files, dependencies. Password-like literals are shown as `[redacted]`.
 
 ## Contents
@@ -18,12 +18,12 @@
 | `instrumentation.ts` | 20 |
 | `tsconfig.json` | 41 |
 | `postcss.config.mjs` | 1 |
-| `app/actions/accounts.ts` | 225 |
+| `app/actions/accounts.ts` | 228 |
 | `app/actions/auth.ts` | 168 |
 | `app/actions/config.ts` | 197 |
-| `app/actions/import.ts` | 183 |
-| `app/actions/org.ts` | 351 |
-| `app/actions/platform.ts` | 224 |
+| `app/actions/import.ts` | 184 |
+| `app/actions/org.ts` | 362 |
+| `app/actions/platform.ts` | 235 |
 | `app/actions/profile.ts` | 115 |
 | `app/api/accounts/export/route.ts` | 29 |
 | `app/api/digest/export/route.ts` | 23 |
@@ -39,12 +39,12 @@
 | `app/platform/layout.tsx` | 35 |
 | `app/platform/page.tsx` | 72 |
 | `app/platform/settings/page.tsx` | 35 |
-| `app/platform/tenants/[id]/page.tsx` | 148 |
+| `app/platform/tenants/[id]/page.tsx` | 155 |
 | `app/session-expired/route.ts` | 16 |
 | `app/set-password/page.tsx` | 28 |
 | `app/set-password/set-password-form.tsx` | 31 |
 | `app/uploads/avatars/[file]/route.ts` | 29 |
-| `app/w/accounts/[id]/page.tsx` | 256 |
+| `app/w/accounts/[id]/page.tsx` | 255 |
 | `app/w/accounts/page.tsx` | 174 |
 | `app/w/admin/audit/page.tsx` | 24 |
 | `app/w/admin/import/page.tsx` | 21 |
@@ -52,8 +52,8 @@
 | `app/w/admin/org/page.tsx` | 133 |
 | `app/w/admin/rules/page.tsx` | 47 |
 | `app/w/admin/settings/page.tsx` | 35 |
-| `app/w/admin/users/[id]/page.tsx` | 132 |
-| `app/w/admin/users/page.tsx` | 82 |
+| `app/w/admin/users/[id]/page.tsx` | 135 |
+| `app/w/admin/users/page.tsx` | 84 |
 | `app/w/dashboard/page.tsx` | 265 |
 | `app/w/digest/page.tsx` | 87 |
 | `app/w/layout.tsx` | 83 |
@@ -70,7 +70,7 @@
 | `components/filter-bar.tsx` | 67 |
 | `components/forms.tsx` | 101 |
 | `components/importer.tsx` | 410 |
-| `components/inline-metric.tsx` | 39 |
+| `components/inline-metric.tsx` | 44 |
 | `components/metric-form.tsx` | 33 |
 | `components/metric-input.tsx` | 27 |
 | `components/metric-row.tsx` | 39 |
@@ -92,13 +92,13 @@
 | `lib/digest.ts` | 89 |
 | `lib/hierarchy-shared.ts` | 23 |
 | `lib/hierarchy.ts` | 92 |
-| `lib/login-guard.ts` | 97 |
+| `lib/login-guard.ts` | 107 |
 | `lib/metric-utils.ts` | 189 |
 | `lib/password-policy.ts` | 20 |
 | `lib/plans.ts` | 18 |
 | `lib/queries.ts` | 131 |
-| `lib/renewal-sync.ts` | 52 |
-| `lib/renewal.ts` | 15 |
+| `lib/renewal-sync.ts` | 70 |
+| `lib/renewal.ts` | 28 |
 | `lib/retention.ts` | 126 |
 | `lib/schema.sql` | 201 |
 | `lib/scope.ts` | 73 |
@@ -365,7 +365,7 @@ export default { plugins: { "@tailwindcss/postcss": {} } };
 
 ### app/actions/accounts.ts
 
-225 lines
+228 lines
 
 ```ts
 "use server";
@@ -377,7 +377,8 @@ import { audit } from "@/lib/audit";
 import { assignableOwners, canManageAccounts, canSeeAccount } from "@/lib/scope";
 import { canEditMetric, tenantMetrics, writeMetricValue } from "@/lib/accounts";
 import { recalcAccount, rescoreMessage, rescoreTenant } from "@/lib/scoring";
-import { syncRenewalCountdown } from "@/lib/renewal-sync";
+import { renewalDrivenDate, syncRenewalCountdown } from "@/lib/renewal-sync";
+import { RENEWAL_DRIVEN_MSG } from "@/lib/renewal";
 import type { Account, ActionResult } from "@/lib/types";
 import { assertValidParent, type ParentRef } from "@/lib/hierarchy";
 import { cleanLabel } from "@/lib/hierarchy-shared";
@@ -492,6 +493,7 @@ export async function saveAccountAction(accountId: number | null, _: ActionResul
       for (const m of tenantMetrics(t)) {
         const key = `metric_${m.id}`;
         if (!fd.has(key) || !canEditMetric(ctx, m)) continue;
+        if (renewalDrivenDate(t, id, m.id)) continue; // counted from the Renewal Date (synced below), never typed over
         const c = writeMetricValue(t, id, m, fd.get(key), ctx.user.id, "manual");
         if (c) changes.push(c);
       }
@@ -521,6 +523,7 @@ export async function updateMetricInlineAction(accountId: number, metricId: numb
   const m = tenantMetrics(t).find((x) => x.id === metricId);
   if (!m) return { error: "Metric not found." };
   if (!canEditMetric(ctx, m)) return { error: `${m.name} is updated via data import / admin only.` };
+  if (renewalDrivenDate(t, accountId, m.id)) return { error: RENEWAL_DRIVEN_MSG };
   let change: string | null;
   try {
     change = writeMetricValue(t, accountId, m, fd.get("value"), ctx.user.id, "manual");
@@ -618,7 +621,7 @@ export type LoginResult = { error?: string; redirectTo?: string } | null;
 
 const INVALID_LOGIN = "Invalid email or password. Please try again.";
 const lockMessage = (min: number) =>
-  `Too many failed sign-in attempts. For your security, sign-in is paused for ${min} minute${min === 1 ? "" : "s"}. Try again later or ask your company admin.`;
+  `Too many failed sign-in attempts. For your security, sign-in is paused for ${min} minute${min === 1 ? "" : "s"}. Try again then, or ask a Company Admin or the platform Super Admin to unlock you sooner.`;
 /** bcrypt hash of a random throw-away value, compared against for unknown e-mails (equal timing) */
 const DUMMY_HASH = "[redacted bcrypt hash]";
 const lookupUser = (email: string) => db().prepare("SELECT * FROM users WHERE lower(email) = ?").get(email) as User | undefined;
@@ -976,7 +979,7 @@ export async function updateCompanySettingsAction(_: ActionResult, fd: FormData)
 
 ### app/actions/import.ts
 
-183 lines
+184 lines
 
 ```ts
 "use server";
@@ -987,7 +990,7 @@ import { audit } from "@/lib/audit";
 import { tenantMetrics, writeMetricValue } from "@/lib/accounts";
 import { inSlices, recalcAccountsAsync } from "@/lib/scoring";
 import { parseMetricInput } from "@/lib/metric-utils";
-import { syncRenewalCountdown } from "@/lib/renewal-sync";
+import { renewalDrivenDate, syncRenewalCountdown } from "@/lib/renewal-sync";
 import { assertValidParent } from "@/lib/hierarchy";
 import { cleanLabel } from "@/lib/hierarchy-shared";
 import { dupKey, formulaError, lengthError, TEXT_LIMITS } from "@/lib/text-input";
@@ -1091,6 +1094,7 @@ export async function importAccountsAction(payload: { fileName: string; rows: Im
           if (!m) continue;
           const blank = cell.v === null || cell.v === undefined || String(cell.v).trim() === "";
           if (blank && !payload.blankClears) continue;
+          if (renewalDrivenDate(t, acc.id, m.id)) continue; // the Renewal Date wins: counted down after the import
           try {
             const c = writeMetricValue(t, acc.id, m, cell.v, ctx.user.id, "import", cell.w);
             if (c) changes.push(c);
@@ -1166,7 +1170,7 @@ export async function importAccountsAction(payload: { fileName: string; rows: Im
 
 ### app/actions/org.ts
 
-351 lines
+362 lines
 
 ```ts
 "use server";
@@ -1520,11 +1524,22 @@ export async function deleteUserAction(userId: number, _: ActionResult, fd: Form
   refresh();
   redirect(`/w/admin/users?deleted=${encodeURIComponent(u.name)}`);
 }
+
+/** OBS-0413: a Company Admin lifts a user's 15-minute sign-in lock. */
+export async function unlockUserAction(userId: number, _: ActionResult): Promise<ActionResult> {
+  const ctx = await requireTenantAdmin();
+  let u: User;
+  try { u = tenantUser(ctx, userId); } catch (e) { return { error: (e as Error).message }; }
+  const lifted = clearSignInLock(u.email);
+  if (lifted) audit(ctx, "company", "user.unlock", { email: u.email });
+  refresh();
+  return { ok: lifted ? `${u.name} can sign in again.` : `${u.name} was not locked.` };
+}
 ```
 
 ### app/actions/platform.ts
 
-224 lines
+235 lines
 
 ```ts
 "use server";
@@ -1750,6 +1765,17 @@ export async function deleteTenantNowAction(tenantId: number, _: ActionResult, f
   if (!r.ok) return { error: r.error };
   revalidatePath("/platform", "layout");
   redirect(`/platform?deleted=${encodeURIComponent(t.name)}`);
+}
+
+/** OBS-0413: the Super Admin lifts a Company Admin's (or any company user's) 15-minute sign-in lock. */
+export async function platformUnlockUserAction(tenantId: number, userId: number, _: ActionResult): Promise<ActionResult> {
+  const ctx = await requireSuper();
+  let u: User;
+  try { u = tenantUser(tenantId, userId); } catch (e) { return { error: (e as Error).message }; }
+  const lifted = clearSignInLock(u.email);
+  if (lifted) audit(ctx, "platform", "user.unlock", { email: u.email }, { tenantId });
+  revalidatePath(`/platform/tenants/${tenantId}`);
+  return { ok: lifted ? `${u.name} can sign in again.` : `${u.name} was not locked.` };
 }
 ```
 
@@ -2461,7 +2487,7 @@ export default async function PlatformSettings() {
 
 ### app/platform/tenants/[id]/page.tsx
 
-148 lines
+155 lines
 
 ```tsx
 import Link from "next/link";
@@ -2470,12 +2496,13 @@ import { db } from "@/lib/db";
 import { PageHeader, Pill, fmtDate } from "@/components/ui";
 import { ActionForm, Submit, ConfirmSubmit } from "@/components/forms";
 import {
-  createCompanyAdminAction, inspectTenantAction, platformResetPasswordAction, platformSetUserStatusAction, platformUpdateUserAction,
+  createCompanyAdminAction, inspectTenantAction, platformResetPasswordAction, platformSetUserStatusAction, platformUpdateUserAction, platformUnlockUserAction,
   setCompanyAdminFlagAction, setTenantStatusAction, updateTenantAction, deleteTenantNowAction,
 } from "@/app/actions/platform";
 import { PLAN_TIERS } from "@/lib/constants";
 import { PlanSeatFields } from "@/components/plan-seat-fields";
 import { deletionDue } from "@/lib/retention";
+import { lockedUntil, lockTime } from "@/lib/login-guard";
 import type { Tenant, User } from "@/lib/types";
 
 export default async function TenantDetail({ params }: { params: Promise<{ id: string }> }) {
@@ -2554,12 +2581,18 @@ export default async function TenantDetail({ params }: { params: Promise<{ id: s
                   </details>
                 </td>
                 <td>{u.email}</td>
-                <td>{u.status === "active" ? <Pill tone="emerald">Active</Pill> : <Pill tone="rose">Disabled</Pill>}</td>
+                <td>{u.status === "active" ? <Pill tone="emerald">Active</Pill> : <Pill tone="rose">Disabled</Pill>}
+                  {lockedUntil(u.email) && <div className="mt-1"><Pill tone="amber">Locked until {lockTime(lockedUntil(u.email)!)}</Pill></div>}</td>
                 <td>
                   <div className="flex flex-wrap justify-end gap-2">
                     <ActionForm action={platformSetUserStatusAction.bind(null, id, u.id, u.status === "active" ? "disabled" : "active")}>
                       <Submit className="btn-secondary">{u.status === "active" ? "Disable" : "Enable"}</Submit>
                     </ActionForm>
+                    {lockedUntil(u.email) && (
+                      <ActionForm action={platformUnlockUserAction.bind(null, id, u.id)}>
+                        <Submit className="btn-primary">Unlock</Submit>
+                      </ActionForm>
+                    )}
                     <ActionForm action={platformResetPasswordAction.bind(null, id, u.id)}>
                       <Submit className="btn-secondary">Reset password</Submit>
                     </ActionForm>
@@ -2748,7 +2781,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ file: s
 
 ### app/w/accounts/[id]/page.tsx
 
-256 lines
+255 lines
 
 ```tsx
 import Link from "next/link";
@@ -2758,7 +2791,7 @@ import { db } from "@/lib/db";
 import { canSeeAccount, assignableOwners, canManageAccounts } from "@/lib/scope";
 import { ACCOUNT_SELECT, lookups, metricLites, parentOptions, scopedAccounts, valuesByAccount, type AccountRow } from "@/lib/queries";
 import { arrMetric, familyStats, money } from "@/lib/hierarchy";
-import { daysUntil } from "@/lib/renewal";
+import { daysUntil, isDaysToRenewal, renewalCountdownText } from "@/lib/renewal";
 import { tenantMetrics } from "@/lib/accounts";
 import { formatMetricValue, rawMetricValue, FORMAT_LABEL } from "@/lib/metric-utils";
 import { PageHeader, StatusBadge, Pill, fmtDate } from "@/components/ui";
@@ -2769,7 +2802,6 @@ import { ConfirmSubmit } from "@/components/forms";
 import { deleteAccountAction } from "@/app/actions/accounts";
 import type { Explain } from "@/lib/types";
 import { flagLabel, statusFromParam, statusLabel } from "@/lib/status";
-import { DAYS_TO_RENEWAL_RE } from "@/lib/renewal";
 
 export default async function AccountDetail({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ seg?: string; hs?: string }> }) {
   const ctx = await requireTenant();
@@ -2825,7 +2857,7 @@ export default async function AccountDetail({ params, searchParams }: { params: 
       )}
       <PageHeader
         title={a.name}
-        subtitle={`Owner: ${a.owner_name ?? "Unassigned"} · Internal unit: ${a.bu_name ?? "—"} · Renewal: ${fmtDate(a.renewal_date)}${daysToRenewal != null ? ` (${daysToRenewal} days)` : ""}`}
+        subtitle={`Owner: ${a.owner_name ?? "Unassigned"} · Internal unit: ${a.bu_name ?? "—"} · Renewal: ${fmtDate(a.renewal_date)}${daysToRenewal != null ? ` (${renewalCountdownText(daysToRenewal)})` : ""}`}
         actions={
           <>
             <AccountModal
@@ -2900,9 +2932,9 @@ export default async function AccountDetail({ params, searchParams }: { params: 
               return (
                 <tr key={m.id}>
                   <td className="font-medium">{m.name}<div className="text-xs font-normal text-slate-400">{m.direction === "higher" ? "↑ Higher is better" : "↓ Lower is better"}</div></td>
-                  <td><InlineMetric accountId={id} m={lites[i]} display={formatMetricValue(m, v)} raw={rawMetricValue(m, v)} renewalDate={DAYS_TO_RENEWAL_RE.test(m.name) ? a.renewal_date : undefined} /></td>
+                  <td><InlineMetric accountId={id} m={lites[i]} display={formatMetricValue(m, v)} raw={rawMetricValue(m, v)} renewalDate={isDaysToRenewal(m) ? a.renewal_date : undefined} /></td>
                   <td className="text-xs">{FORMAT_LABEL[m.format]}<div>{m.editable_by === "csm" ? <Pill tone="indigo">CSM &amp; Manager updatable</Pill> : <Pill>Import / Admin only</Pill>}</div></td>
-                  <td className="text-xs">{v ? <>{fmtDate(v.updated_at)}<div className="text-slate-400">{v.source === "import" ? "via import" : v.updated_by_name ?? ""}</div></> : "—"}{stale && <div><Pill tone="amber">Stale</Pill></div>}</td>
+                  <td className="text-xs">{v ? <>{fmtDate(v.updated_at)}<div className="text-slate-400">{v.source === "import" ? "via import" : v.source === "renewal_date" ? "auto, from Renewal Date" : v.updated_by_name ?? ""}</div></> : "—"}{stale && <div><Pill tone="amber">Stale</Pill></div>}</td>
                 </tr>
               );
             })}
@@ -3532,7 +3564,7 @@ export default async function SettingsPage() {
 
 ### app/w/admin/users/[id]/page.tsx
 
-132 lines
+135 lines
 
 ```tsx
 import Link from "next/link";
@@ -3543,10 +3575,11 @@ import { lookups } from "@/lib/queries";
 import { subtreeUserIds } from "@/lib/scope";
 import { PageHeader, Pill } from "@/components/ui";
 import { ActionForm, Submit } from "@/components/forms";
-import { deleteUserAction, offboardUserAction, resetUserPasswordAction, setUserGrantsAction, setUserStatusAction, updateUserAction } from "@/app/actions/org";
+import { deleteUserAction, offboardUserAction, resetUserPasswordAction, unlockUserAction, setUserGrantsAction, setUserStatusAction, updateUserAction } from "@/app/actions/org";
 import type { User } from "@/lib/types";
 import { CountrySelect } from "@/components/country-select";
 import { USER_DELETE_REASONS } from "@/lib/constants";
+import { lockedUntil, lockTime } from "@/lib/login-guard";
 
 export default async function UserDetail({ params }: { params: Promise<{ id: string }> }) {
   const ctx = await requireTenantAdmin();
@@ -3576,6 +3609,7 @@ export default async function UserDetail({ params }: { params: Promise<{ id: str
             <ActionForm action={setUserStatusAction.bind(null, id, u.status === "active" ? "disabled" : "active")}>
               <Submit className="btn-secondary">{u.status === "active" ? "Disable (no transfer)" : "Enable"}</Submit>
             </ActionForm>
+            {lockedUntil(u.email) && <ActionForm action={unlockUserAction.bind(null, id)}><Submit className="btn-primary">Unlock sign-in</Submit></ActionForm>}
             <ActionForm action={resetUserPasswordAction.bind(null, id)}><Submit className="btn-secondary">Reset password</Submit></ActionForm>
           </>
         }
@@ -3583,6 +3617,7 @@ export default async function UserDetail({ params }: { params: Promise<{ id: str
       <div className="flex gap-2">
         {u.status === "active" ? <Pill tone="emerald">Active</Pill> : <Pill tone="rose">Disabled</Pill>}
         {u.is_company_admin ? <Pill tone="indigo">Company Admin</Pill> : null}
+        {lockedUntil(u.email) && <Pill tone="amber">Sign-in locked until {lockTime(lockedUntil(u.email)!)} after too many wrong passwords</Pill>}
       </div>
 
       <div className="card">
@@ -3671,7 +3706,7 @@ export default async function UserDetail({ params }: { params: Promise<{ id: str
 
 ### app/w/admin/users/page.tsx
 
-82 lines
+84 lines
 
 ```tsx
 import Link from "next/link";
@@ -3684,6 +3719,7 @@ import { createUserAction } from "@/app/actions/org";
 import type { User } from "@/lib/types";
 import { CountrySelect } from "@/components/country-select";
 import { countryCode } from "@/lib/countries";
+import { lockedUntil, lockTime } from "@/lib/login-guard";
 
 type Row = User & { role: string | null; bu: string | null; accounts: number; reports: number; grants: number };
 
@@ -3719,6 +3755,7 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
           {u.country && <span title={u.country}><Pill>{countryCode(u.country) ?? u.country}</Pill></span>}
           {u.is_company_admin ? <Pill tone="indigo">Admin</Pill> : null}
           {u.status !== "active" && <Pill tone="rose">Disabled</Pill>}
+          {lockedUntil(u.email) && <Link href={`/w/admin/users/${u.id}`}><Pill tone="amber">Locked until {lockTime(lockedUntil(u.email)!)}</Pill></Link>}
           <span className="ml-auto text-xs text-slate-400">{u.accounts} accts · {u.reports} reports{u.grants ? ` · ${u.grants} extra access` : ""}</span>
         </div>
         <Tree parent={u.id} depth={depth + 1} />
@@ -4428,7 +4465,7 @@ import { useState } from "react";
 import { ActionForm, Submit } from "./forms";
 import { MetricInput, type MetricLite } from "./metric-input";
 import { saveAccountAction } from "@/app/actions/accounts";
-import { DAYS_TO_RENEWAL_RE, daysUntil } from "@/lib/renewal";
+import { daysUntil, isDaysToRenewal, renewalCountdownText } from "@/lib/renewal";
 import { CHILD_DIMENSIONS, SEGMENT_SUGGESTIONS } from "@/lib/hierarchy-shared";
 import { COUNTRIES } from "@/lib/countries";
 
@@ -4446,11 +4483,11 @@ export function AccountModal({
   buttonLabel: string; buttonClass?: string;
 }) {
   const [open, setOpen] = useState(false);
-  const daysMetric = metrics.find((m) => DAYS_TO_RENEWAL_RE.test(m.name) && (m.format === "number" || m.format === "percent" || m.format === "currency"));
+  const daysMetric = metrics.find(isDaysToRenewal);
   const [renewal, setRenewal] = useState(account?.renewal_date ?? "");
+  // typed Days to Renewal, used only while there is no Renewal Date (with one, the value is the countdown)
   const [days, setDays] = useState(daysMetric ? values[daysMetric.id] ?? "" : "");
-  const suggested = daysUntil(renewal);
-  const autoFilled = suggested != null && days === String(suggested);
+  const countdown = daysUntil(renewal);
 
   // ---- customer hierarchy + CSM inheritance ----
   const kids = account?.child_count ?? 0;
@@ -4482,12 +4519,6 @@ export function AccountModal({
     else setInherited(false);
   }
 
-  function onRenewalChange(v: string) {
-    setRenewal(v);
-    const d = daysUntil(v);
-    // Leaders/admins picking a renewal date get Days to Renewal filled in; they can still overwrite it.
-    if (d != null && daysMetric?.editable) setDays(String(d));
-  }
 
   return (
     <>
@@ -4563,8 +4594,8 @@ export function AccountModal({
                         {bus.map((o) => <option key={o.id} value={o.id}>{o.label ?? o.name}</option>)}
                       </select></div>
                     <div><label className="label" htmlFor="renewal_date">Renewal date</label>
-                      <input id="renewal_date" name="renewal_date" type="date" value={renewal} onChange={(e) => onRenewalChange(e.target.value)} className="input" />
-                      {daysMetric && suggested != null && <p className="mt-1 text-xs text-slate-500">{suggested >= 0 ? `${suggested} day(s) from today` : `${-suggested} day(s) ago`}</p>}
+                      <input id="renewal_date" name="renewal_date" type="date" value={renewal} onChange={(e) => setRenewal(e.target.value)} className="input" />
+                      {countdown != null && <p className={`mt-1 text-xs ${countdown < 0 ? "text-red-600" : "text-slate-500"}`}>Renewal {renewalCountdownText(countdown)}{daysMetric ? ` · ${daysMetric.name} follows this date` : ""}</p>}
                     </div>
                   </div>
                 </>
@@ -4575,21 +4606,27 @@ export function AccountModal({
                   <div className="grid grid-cols-2 gap-3">
                     {metrics.map((m) => (
                       <div key={m.id}>
-                        <label className="label" htmlFor={`metric_${m.id}`}>{m.name}{!m.editable && " (import / admin only)"}</label>
-                        {m.id === daysMetric?.id ? (
+                        <label className="label" htmlFor={`metric_${m.id}`}>{m.name}{m.id === daysMetric?.id && countdown != null ? " (automatic)" : !m.editable && " (import / admin only)"}</label>
+                        {m.id === daysMetric?.id && countdown != null ? (
+                          // counted from the Renewal Date: shown, never submitted, so it cannot be typed over
+                          <>
+                            <div id={`metric_${m.id}`} role="status" aria-live="polite"
+                              className={`input flex items-center justify-between bg-slate-50 ${countdown < 0 ? "text-red-700" : "text-slate-700"}`}>
+                              <span className="font-medium tabular-nums">{countdown}</span>
+                              <span className="text-xs text-indigo-600">⟳ from Renewal Date</span>
+                            </div>
+                            <p className="mt-1 text-xs text-slate-500">
+                              {countdown < 0 ? `Renewal date ${renewalCountdownText(countdown)}. ` : "Counts down by itself every day. "}
+                              {canManage ? "Change the Renewal Date above to change it." : "Ask an admin or manager to change the Renewal Date."}
+                            </p>
+                          </>
+                        ) : m.id === daysMetric?.id ? (
                           <>
                             <input
-                              id={`metric_${m.id}`} name={`metric_${m.id}`} type="number" step="any" className="input"
+                              id={`metric_${m.id}`} name={`metric_${m.id}`} type="number" step="1" className="input"
                               value={days} onChange={(e) => setDays(e.target.value)} disabled={!m.editable}
                             />
-                            {autoFilled ? (
-                              <p className="mt-1 text-xs text-indigo-600">Auto-calculated from Renewal Date · you can override it</p>
-                            ) : suggested != null && m.editable ? (
-                              <p className="mt-1 text-xs text-slate-500">
-                                Renewal Date suggests {suggested}.{" "}
-                                <button type="button" className="link" onClick={() => setDays(String(suggested))}>Use {suggested}</button>
-                              </p>
-                            ) : null}
+                            {m.editable && <p className="mt-1 text-xs text-slate-500">No Renewal Date yet, so this number stays as typed.{canManage ? " Set a Renewal Date above and it will count down by itself." : ""}</p>}
                           </>
                         ) : (
                           <MetricInput m={m} name={`metric_${m.id}`} defaultValue={values[m.id] ?? ""} />
@@ -5757,7 +5794,7 @@ export function Importer({ metrics: initialMetrics, users, bus: initialBus }: { 
 
 ### components/inline-metric.tsx
 
-39 lines
+44 lines
 
 ```tsx
 "use client";
@@ -5765,16 +5802,24 @@ import { useState } from "react";
 import { ActionForm, Submit } from "./forms";
 import { MetricInput, type MetricLite } from "./metric-input";
 import { updateMetricInlineAction } from "@/app/actions/accounts";
-import { daysUntil } from "@/lib/renewal";
+import { daysUntil, renewalCountdownText } from "@/lib/renewal";
 
 /**
- * `renewalDate` is passed only for the Days to Renewal metric: the editor then offers the
- * value calculated from the account's Renewal Date (still editable).
+ * `renewalDate` is passed only for the Days to Renewal metric. While the account has a Renewal
+ * Date the value is the countdown: shown with where it comes from, and not editable here (the
+ * server refuses it too). Without one, the number can be typed as before.
  */
 export function InlineMetric({ accountId, m, display, raw, renewalDate }: { accountId: number; m: MetricLite; display: string; raw: string; renewalDate?: string | null }) {
   const [editing, setEditing] = useState(false);
   const [val, setVal] = useState(raw);
-  const suggested = renewalDate !== undefined ? daysUntil(renewalDate) : null;
+  const countdown = renewalDate !== undefined ? daysUntil(renewalDate) : null;
+  if (countdown != null)
+    return (
+      <span className="inline-flex flex-wrap items-center gap-2" title="Counted from the account's Renewal Date. Change the Renewal Date (Edit account) to change it.">
+        <span className={countdown < 0 ? "font-medium text-red-700" : ""}>{countdown}</span>
+        <span className="rounded bg-indigo-50 px-1.5 py-0.5 text-xs text-indigo-700">⟳ auto · {renewalCountdownText(countdown)}</span>
+      </span>
+    );
   if (!m.editable) return <span>{display}</span>;
   if (!editing)
     return (
@@ -5790,11 +5835,8 @@ export function InlineMetric({ accountId, m, display, raw, renewalDate }: { acco
         <Submit>Save</Submit>
         <button type="button" className="btn-ghost" onClick={() => setEditing(false)}>Cancel</button>
       </div>
-      {suggested != null && (
-        <p className="text-xs text-slate-500">
-          {val === String(suggested) ? <span className="text-indigo-600">Auto-calculated from Renewal Date ({suggested} days).</span>
-            : <>Renewal Date suggests {suggested} days. <button type="button" className="link" onClick={() => setVal(String(suggested))}>Use {suggested}</button></>}
-        </p>
+      {renewalDate === null && (
+        <p className="text-xs text-slate-500">This account has no Renewal Date, so the number stays as typed. Set a Renewal Date (Edit account) and it counts down by itself.</p>
       )}
     </ActionForm>
   );
@@ -7271,7 +7313,7 @@ export const money = (n: number) =>
 
 ### lib/login-guard.ts
 
-97 lines
+107 lines
 
 ```ts
 import "server-only";
@@ -7346,6 +7388,16 @@ export function recordFailure(email: string, ip: string): boolean {
 }
 
 /** A correct password clears the e-mail's counter (the IP counter keeps running for its window). */
+/** OBS-0413: when this email's sign-in lock ends (ISO), or null if it is not locked. */
+export function lockedUntil(email: string): string | null {
+  const r = row(`email:${email.toLowerCase()}`);
+  return r?.locked_until && Date.parse(r.locked_until) > now() ? r.locked_until : null;
+}
+
+/** "2:32 PM" in India time, for "Locked until …" labels. */
+export const lockTime = (iso: string) =>
+  new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", hour: "numeric", minute: "2-digit", hour12: true }).format(new Date(iso)).toUpperCase();
+
 /** OBS-0413: an admin password reset lifts the person's sign-in lock at once. Returns true if one was lifted. */
 export function clearSignInLock(email: string): boolean {
   const r = db().prepare("DELETE FROM login_attempts WHERE key = ? AND locked_until IS NOT NULL").run(`email:${email.toLowerCase()}`);
@@ -7761,24 +7813,42 @@ export function lookups(tenantId: number) {
 
 ### lib/renewal-sync.ts
 
-52 lines
+70 lines
 
 ```ts
 import "server-only";
 import { db } from "./db";
 import { todayIn } from "./dates";
-import { daysUntil, DAYS_TO_RENEWAL_RE } from "./renewal";
+import { daysUntil, isDaysToRenewal } from "./renewal";
 import { recalcAccountsAsync } from "./scoring";
 
 /**
  * Keeps the "Days to Renewal" metric equal to the days left until each account's renewal date, counted
  * from today in India. It used to be a typed-in number that never counted down, while scoring rules
- * (e.g. "renewal within 90 days") read it. Accounts without a renewal date keep whatever was typed.
+ * (e.g. "renewal within 90 days") read it. Accounts without a renewal date keep whatever was typed;
+ * accounts with one cannot be typed over (see renewalDrivenDate).
  * Returns the ids of accounts whose value changed: the caller rescores them.
  */
+/** The company's Days to Renewal metric (the one the countdown fills in), if it has one. */
+function countdownMetric(tenantId: number) {
+  return (db().prepare("SELECT id, name, format FROM metrics WHERE tenant_id = ? ORDER BY sort_order, id").all(tenantId) as { id: number; name: string; format: string }[])
+    .find(isDaysToRenewal);
+}
+
+/**
+ * Days to Renewal has ONE source per account: while the account has a Renewal Date the value is
+ * always the countdown and cannot be typed over (a typed value used to be accepted, logged, and
+ * silently replaced a moment later). Returns that Renewal Date when `metricId` is the countdown
+ * metric and the account has one; null when a typed value is allowed (no Renewal Date).
+ */
+export function renewalDrivenDate(tenantId: number, accountId: number, metricId: number): string | null {
+  if (countdownMetric(tenantId)?.id !== metricId) return null;
+  const a = db().prepare("SELECT renewal_date FROM accounts WHERE id = ? AND tenant_id = ?").get(accountId, tenantId) as { renewal_date: string | null } | undefined;
+  return a?.renewal_date && daysUntil(a.renewal_date) != null ? a.renewal_date : null;
+}
+
 export function syncRenewalCountdown(tenantId: number, accountIds?: number[], now = new Date()): number[] {
-  const metric = (db().prepare("SELECT id, name, format FROM metrics WHERE tenant_id = ?").all(tenantId) as { id: number; name: string; format: string }[])
-    .find((m) => m.format === "number" && DAYS_TO_RENEWAL_RE.test(m.name));
+  const metric = countdownMetric(tenantId);
   if (!metric) return [];
   const rows = db().prepare(
     `SELECT a.id, a.renewal_date, v.value_num FROM accounts a
@@ -7820,7 +7890,7 @@ export function ensureDailyRenewalCountdown(tenantId: number, now = new Date()) 
 
 ### lib/renewal.ts
 
-15 lines
+28 lines
 
 ```ts
 /** Shared by client and server. */
@@ -7828,6 +7898,19 @@ import { APP_TIME_ZONE, daysBetween, todayIn } from "./dates";
 
 /** Metric that holds the "Days to Renewal" number (matched by name, any tenant). */
 export const DAYS_TO_RENEWAL_RE = /^\s*days?\s*(to|until|till)\s*renewal\s*$/i;
+
+/** True for the metric the renewal countdown keeps in step with the Renewal Date (a plain number metric). */
+export const isDaysToRenewal = (m: { name: string; format: string }) => m.format === "number" && DAYS_TO_RENEWAL_RE.test(m.name);
+
+/** "in 120 days", "today", "passed 5 days ago" */
+export function renewalCountdownText(days: number): string {
+  if (days === 0) return "renews today";
+  if (days > 0) return `in ${days} day${days === 1 ? "" : "s"}`;
+  return `passed ${-days} day${days === -1 ? "" : "s"} ago`;
+}
+
+/** Why a Days to Renewal value was not taken as typed. */
+export const RENEWAL_DRIVEN_MSG = "Days to Renewal is counted from the account's Renewal Date. Change the Renewal Date to change it.";
 
 /**
  * Calendar days from today to a YYYY-MM-DD renewal date. "Today" is the date in the company's time

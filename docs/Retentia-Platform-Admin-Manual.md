@@ -135,11 +135,13 @@ Deleting a tenant row cascades (`ON DELETE CASCADE`) to its users, roles, busine
 | Unknown e-mail, wrong password, or an empty field | "Invalid email or password. Please try again." |
 | User is disabled | "This user is disabled. Contact your company admin." |
 | User's company is suspended | "Your company workspace is suspended. Contact the platform owner." |
-| Too many failures (see below) | "Too many failed sign-in attempts. For your security, sign-in is paused for 15 minutes. Try again later or ask your company admin." |
+| Too many failures (see below) | "Too many failed sign-in attempts. For your security, sign-in is paused for 15 minutes. Try again then, or ask a Company Admin or the platform Super Admin to unlock you sooner." (the same text for unknown e-mails, so it reveals nothing) |
 
 The same generic message is used for an unknown e-mail and a wrong password, so the form does not reveal which e-mail addresses exist.
 
 **Sign-in lockout and sign-in audit** (`lib/login-guard.ts`). Five failed attempts for one e-mail address lock that address for 15 minutes; twenty failures from one IP address (any e-mails, the pattern of password spraying) block that address for 15 minutes. While locked, even the right password is refused. Unknown e-mail addresses lock in exactly the same way and get a dummy bcrypt check, so neither the message nor the response time reveals whether an account exists. Counters live in the `login_attempts` table, so a restart does not reset them. A correct password clears the e-mail's counter. Every success (`auth.login.success`), failure with its reason (`auth.login.failure`: wrong password, unknown e-mail, user disabled, company suspended) and lock (`auth.login.locked`) is audited with IP address, browser and time: for company users in their company's Audit Log, for unknown e-mails and the Super Admin in the Platform Audit Log. The client IP is the last `X-Forwarded-For` entry, so a production server must sit behind a reverse proxy (or tunnel) that appends it.
+
+**Unlocking before the 15 minutes are up.** A locked e-mail shows an amber *Locked until 2:32 PM* (India time) badge: in the company's **Users & Access** list and on the user's page, where the Company Admin selects **Unlock sign-in**; and on the platform company page for Company Admins, where the Super Admin selects **Unlock**. Unlocks are audited as `user.unlock` (company log for a Company Admin, platform log for the Super Admin). A password reset by either admin also lifts the lock and says so. The Super Admin's own lock is lifted with the recovery tool (Section 5.7).
 
 ![Fifth wrong password: the e-mail is locked for 15 minutes](screenshots/admin/30-login-locked.png)
 
@@ -677,11 +679,11 @@ The client sees its own side of the same story in **Company Audit Log** (`/w/adm
 |---|---|
 | Sign-in | `auth.login.success`, `auth.login.failure` (with reason), `auth.login.locked`, `auth.mfa.enrolled`, `auth.mfa.success`, `auth.mfa.failure`, `user.password.set_first`, `auth.recovery.unlock` / `.password` / `.authenticator` / `.all` |
 | Companies | `tenant.create`, `tenant.update`, `tenant.suspend`, `tenant.activate`, `tenant.purge.manual`, `tenant.purge.retention`, `tenant.purge.failed` |
-| Company Admins (platform) | `company_admin.create`, `company_admin.assign`, `company_admin.revoke`, `company_admin.reset_password`, `company_admin.update`, `user.enable`, `user.disable` |
+| Company Admins (platform) | `company_admin.create`, `company_admin.assign`, `company_admin.revoke`, `company_admin.reset_password`, `company_admin.update`, `user.enable`, `user.disable`, `user.unlock` |
 | Inspection | `tenant.inspect.start`, `tenant.inspect.exit` |
 | Platform | `platform.settings.update`, `user.password.change` |
 | Organisation (company) | `role.create`, `role.rename`, `role.delete`, `bu.create`, `bu.rename`, `bu.delete` |
-| Users (company) | `user.create`, `user.update` (field-by-field before → after), `user.access_grants.set`, `user.enable`, `user.disable`, `user.reset_password`, `user.offboard_transfer`, `user.delete`, `user.password.change`, `user.profile.update`, `user.avatar.*` |
+| Users (company) | `user.create`, `user.update` (field-by-field before → after), `user.access_grants.set`, `user.enable`, `user.disable`, `user.reset_password`, `user.unlock`, `user.offboard_transfer`, `user.delete`, `user.password.change`, `user.profile.update`, `user.avatar.*` |
 | Accounts & data | `account.create`, `account.update` (bulk moves read "… (bulk reassignment)"), `account.metric.update`, `account.delete`, `account.import`, `import.complete`, `scores.recalculate_all` |
 | Configuration | `metric.create`, `metric.update`, `metric.delete`, `rule.save`, `rule.delete`, `rule.activate`, `rule.deactivate`, `settings.update` |
 
@@ -772,7 +774,7 @@ Backups contain bcrypt password hashes and customer data: store them encrypted, 
 
 | Incident | Immediate action | Recovery | Verify |
 |---|---|---|---|
-| **Client user locked out** | Check user status, company status, and `auth.login.*` entries in the Company Audit Log | If locked after wrong passwords, wait 15 minutes; otherwise the Company Admin (or you, inspecting) clicks **Enable** or **Reset password** | User signs in; `auth.login.success` in the log |
+| **Client user locked out** | Check user status, company status, and `auth.login.*` entries in the Company Audit Log | If locked after wrong passwords (amber *Locked until* badge), select **Unlock** on the company page or have the Company Admin select **Unlock sign-in**; otherwise the Company Admin (or you, inspecting) clicks **Enable** or **Reset password** | User signs in; `auth.login.success` in the log |
 | **Client's only Company Admin left or forgot password** | Open the tenant detail page | **Reset password** for the admin, or **Create admin** / **Assign as Company Admin** for a replacement; **Disable** the leaver | New admin signs in; `company_admin.*` rows |
 | **Company Admin's e-mail changed** (new domain, typo) | Tenant detail → **Edit** beside the name | Change **Sign-in email**; they sign in with the new e-mail and the same password | `company_admin.update` |
 | **Suspected compromised client account** | **Disable** the user (sessions are deleted at once) or **Suspend company** for a tenant-wide incident | Reset passwords, review **Company Audit Log**, re-enable | Audit shows no further actions from the account |
@@ -936,7 +938,7 @@ In the copy it removes companies that are not demo data, sets a random password 
 
 ## Appendix B: Change log since the 14 December edition
 
-Every change below is a separate commit in the Retentia git repository (16 December 2026) with its own automated test in `tests/security`. The *Retentia Technical Blueprint* has the full commit-by-commit log.
+Every change below is a separate commit in the Retentia git repository (16–17 December 2026) with its own automated test in `tests/security`. The *Retentia Technical Blueprint* has the full commit-by-commit log.
 
 | Commit | Change | Where in this manual |
 |---|---|---|
@@ -959,4 +961,8 @@ Every change below is a separate commit in the Retentia git repository (16 Decem
 | `3f72ea7` | Plan tiers set the seat range; downgrades allowed | 2.3, 2.4 |
 | `2f3d0e6` | Transfer never deletes; Delete user after hand-over, with a reason | 2.6, 3.2 |
 | `38afe6c` | Tick several accounts and reassign them to one owner | 3.2, 4.3 |
+| `18dc276` | A password reset by an admin lifts the sign-in lock at once | 1.2 |
+| `7c995b3` | Clearer lock message; *Locked until* badges and Unlock buttons for Company Admin and Super Admin | 1.2, 5.1, 5.4 |
+| `57b3a40` | Profile-photo route committed (`.gitignore` had hidden it from GitHub and the tester copy) | Section 6 |
+| `54af00f` | Days to Renewal has one source per account: automatic and read-only while a Renewal date is set | 2.7 |
 | (outside the app) | Tester copy on port 3100 with a Cloudflare quick tunnel | Section 6 |

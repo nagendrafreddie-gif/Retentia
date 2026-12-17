@@ -114,7 +114,7 @@ export async function getCtx(): Promise<Ctx | null> {
 
 `liveSession()` rejects a session whose `expires_at` passed or whose `last_activity` is more than 600 seconds old (and deletes it, which also ends any impersonation), rejects disabled users, and slides both timestamps. Guards built on it: `requireCtx()`, `requireSuper()` (others go to `/w`), `requireTenant()`, `requireTenantAdmin()`.
 
-**Sign-in protection** (`lib/login-guard.ts`): counters keyed `email:<address>` and `ip:<address>` in `login_attempts`; 5 e-mail failures or 20 IP failures lock for 15 minutes; unknown e-mails get a dummy bcrypt comparison so timing does not reveal accounts; every outcome is audited with IP and browser. The client IP is the last `X-Forwarded-For` entry.
+**Sign-in protection** (`lib/login-guard.ts`): counters keyed `email:<address>` and `ip:<address>` in `login_attempts`; 5 e-mail failures or 20 IP failures lock for 15 minutes; unknown e-mails get a dummy bcrypt comparison so timing does not reveal accounts; every outcome is audited with IP and browser. The client IP is the last `X-Forwarded-For` entry. `lockedUntil(email)` and `lockTime()` drive the *Locked until* badges; `clearSignInLock(email)` is called by `unlockUserAction` (Company Admin), `platformUnlockUserAction` (Super Admin) and by both password-reset actions, each audited as `user.unlock`.
 
 **Super Admin TOTP** (`lib/totp.ts`): 160-bit random base32 secret, SHA-1, 30-second steps, 6 digits, ±1 step for clock drift. The last used step is stored (`mfa_last_step`) and older or equal steps are refused, so a code cannot be replayed.
 
@@ -187,7 +187,7 @@ export async function inSlices<T>(items: T[], fn: (item: T, index: number) => vo
 }
 ```
 
-**Days to Renewal** (`lib/renewal-sync.ts`): a number metric named like "Days to Renewal" is kept equal to the days from today (India calendar day) to `accounts.renewal_date`, on account save, inline metric update and import, and once per company per India day on its first request; changed accounts are rescored in the background.
+**Days to Renewal** (`lib/renewal-sync.ts`): a number metric named like "Days to Renewal" is kept equal to the days from today (India calendar day) to `accounts.renewal_date`, on account save, inline metric update and import, and once per company per India day on its first request; changed accounts are rescored in the background. **One source per account:** `renewalDrivenDate(tenantId, accountId, metricId)` returns the Renewal Date when the metric is the countdown metric and the account has one; `saveAccountAction` and the importer then skip a typed value, and `updateMetricInlineAction` refuses it with "Days to Renewal is counted from the account's Renewal Date…". The account form shows a read-only *⟳ from Renewal Date* box (not submitted), and the account page shows an *auto* badge instead of the edit button. Without a Renewal Date the number is typed as before (`lib/renewal.ts`: `isDaysToRenewal`, `renewalCountdownText`).
 
 ### 2.6 Import pipeline
 
@@ -504,7 +504,9 @@ export async function bulkReassignAccountsAction(_: ActionResult, fd: FormData):
 | 4 | `phase4-accuracy.mjs` | Scoring, import values, dates, duplicates |
 | 5 | `phase5-scale.mjs` | 5,000-row imports, large companies, response times |
 | 6 | `phase6-fixes.mjs` | Proof of each security fix (C1, C2, MFA, H1–H6, duplicates, numbers) |
-| 7 | `phase7-observations.mjs` | Proof of each observation fix (OBS-0001, 0006, 0007, 0008, 0009, 0014) |
+| 7 | `phase7-observations.mjs` | Proof of each observation fix (OBS-0001, 0006, 0007, 0008, 0009, 0014, 0413) |
+| 8 | `phase8-renewal-countdown.mjs` | Days to Renewal has one source: form, inline editor and import cannot type over the countdown; typing works without a Renewal Date. 14 checks |
+| – | `tests/repo-files-not-ignored.mjs` | No source file under app/, lib/, components/, scripts/ is hidden by `.gitignore` |
 
 The pack was introduced with 604 checks (commit `9f2a1f2`) and grew with every fix.
 
@@ -524,7 +526,7 @@ The pack was introduced with 604 checks (commit `9f2a1f2`) and grew with every f
 | 14 Dec 2026 | GTM release: Dashboard with Export to PDF, Yellow shown as Amber, nested internal business units with country and sector, user profile fields and photos; customer Parent / Child account hierarchies with family roll-ups; walkthrough video modules |
 | 15 Dec 2026 | More walkthrough videos and a vertical CXO pitch; profile-form select fix |
 
-### 6.2 Git history (16 December 2026)
+### 6.2 Git history (16–17 December 2026)
 
 | # | Commit | Change |
 |---|---|---|
@@ -554,6 +556,13 @@ The pack was introduced with 604 checks (commit `9f2a1f2`) and grew with every f
 | 24 | `2f3d0e6` | **OBS-0008** Transfer never deletes (any receiver, reporting manager listed as fallback, Disable off by default); Delete user after hand-over with a reason, typed confirmation, backup and e-mail scrubbing |
 | 25 | `38afe6c` | **OBS-0007 (downsizing)** Tick several accounts and reassign them to one owner, optionally with their children |
 | 26 | `283833a` | Observation tracker: OBS-0007 and OBS-0008 status |
+| 27 | `524ff5a` | Observation tracker: OBS-0413 (Company Admin lock-out) logged |
+| 28 | `18dc276` | **OBS-0413** An admin password reset lifts the sign-in lock at once (audited) |
+| 29 | `6bec288` | Documentation: this blueprint, the source listing, Admin Manual and User Guide 1.3 |
+| 30 | `57b3a40` | `.gitignore`: `uploads/` → `/uploads/`, so the profile-photo route `app/uploads/avatars/[file]/route.ts` is in git; test `tests/repo-files-not-ignored.mjs` |
+| 31 | `54af00f` | Days to Renewal has one source per account (read-only countdown while a Renewal Date is set); phase 8 test, 14 checks |
+| 32 | `7c995b3` | **OBS-0413** Clearer lock message, *Locked until* badges, Unlock buttons (Company Admin and Super Admin), audited |
+| 33 | `c60612e` | Observation tracker: OBS-0413 status |
 
 ### 6.3 Outside the repository (17 December 2026)
 
@@ -571,8 +580,6 @@ The pack was introduced with 604 checks (commit `9f2a1f2`) and grew with every f
 | Security (not in the fix scope) | bcrypt cost 10 (12 recommended), session tokens stored unhashed, no absolute session lifetime, other sessions not signed out on a password change, no self-service "forgot password", import UI does not refuse empty or huge files early, inspection views are not logged | From the 16 Dec security review |
 | Product | No e-mail or Slack delivery of the Digest, no task / notes module, no forced password expiry, no user invitation e-mails | By design so far |
 | UI | Accounts list: the **Clear** link was client-side in an earlier build and kept stale select values (reported 15 Dec; the new `FilterBar` resets all fields) | Re-check after any filter change |
-| UI | Account form and inline editor still say Days to Renewal "can be overridden", but for accounts with a renewal date the server always replaces the typed value with the countdown | Wording or behaviour to decide |
-| Data | A demo Company Admin in the live database still uses an initial password that appeared in the 14 Dec manual | Reset it (the published-password list did not include it) |
+| Data | A demo Company Admin in the live database still uses an initial password that appeared in the 14 Dec manual | Left as is by decision; to be changed at that user's first sign-in |
 | Time zone | "Today" is fixed to India time | Make it a company setting before serving clients in other time zones |
-| Source control | `.gitignore` line `uploads/` also matches `app/uploads/avatars/[file]/route.ts`, so the profile-photo route is not in git: the GitHub copy and the tester checkout lack it (uploaded photos do not load there) | Change the line to `/uploads/` and commit the route |
 | Operations | The tester tunnel link changes on every start and depends on the PC staying on | Use a named tunnel or hosting for longer tests |

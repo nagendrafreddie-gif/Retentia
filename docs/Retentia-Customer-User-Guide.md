@@ -5,7 +5,7 @@
 # Retentia User Guide & Role-Based Playbook
 
 > **Audience:** Client Admins, Customer Success Managers (CSMs), and CS / Revenue leaders at organizations using Retentia
-> **Applies to:** the Retentia customer workspace (`/w`) · Edition 1.3 · 17 December 2026 (adds: choosing your own password at first sign-in, sign-in lockout, red * on required fields, filters that apply on their own, reassigning several accounts at once, transfer vs. delete user, and safer imports: duplicate names, date order, number ranges, India-time dates. 1.2 added customer Parent / Child hierarchies; 1.1 the Dashboard, Amber naming, internal business-unit hierarchies, country fields and profile photos.) Section 5.4 lists what changed.
+> **Applies to:** the Retentia customer workspace (`/w`) · Edition 1.3 · 17 December 2026 (adds: choosing your own password at first sign-in, sign-in lockout with Unlock, automatic Days to Renewal, red * on required fields, filters that apply on their own, reassigning several accounts at once, transfer vs. delete user, and safer imports: duplicate names, date order, number ranges, India-time dates. 1.2 added customer Parent / Child hierarchies; 1.1 the Dashboard, Amber naming, internal business-unit hierarchies, country fields and profile photos.) Section 5.4 lists what changed.
 > **Example workspace:** every screenshot and number comes from *Northstar Cloud*, a fictional demo company with 12 accounts. All names, companies and e-mail addresses (`@northstar.demo`) are fictional.
 
 ## About this guide
@@ -78,7 +78,7 @@ If sign-in fails, Retentia shows an error above the form. The most common causes
 | E-mail or password not accepted | Typo, or the temporary password was reset again | Re-type it; ask your Client Admin for a new temporary password |
 | *This user is disabled. Contact your company admin.* | Your user was disabled (for example after a role change) | Ask your Client Admin to re-enable you |
 | *Your company workspace is suspended. Contact the platform owner.* | Your organization's workspace is paused | Your Client Admin should contact Retentia support |
-| *Too many failed sign-in attempts. For your security, sign-in is paused for 15 minutes…* | 5 wrong passwords in a row for your e-mail | Wait 15 minutes and try again with the right password, or ask your Client Admin to reset it |
+| *Too many failed sign-in attempts. For your security, sign-in is paused for 15 minutes. Try again then, or ask a Company Admin or the platform Super Admin to unlock you sooner.* | 5 wrong passwords in a row for your e-mail | Wait 15 minutes and try again with the right password, or ask your Client Admin to **Unlock sign-in** (or reset your password, which also unlocks you) |
 | *The two passwords do not match.* (Choose your password) | The confirmation differs from the new password | Type the same password twice |
 | *Choose a password different from the one you were given.* | You re-typed the temporary password | Pick your own password |
 
@@ -721,14 +721,20 @@ To change several of your fields at once, use **Update fields** at the top of th
 
 ### 3.7 Renewal Date and Days to Renewal
 
-When a Leader or Client Admin picks or changes the **Renewal date** on **+ New account** or **Edit account**, Retentia fills in the **Days to Renewal** metric for you: the number of calendar days from today to the renewal date.
+Days to Renewal has **one source per account**: the **Renewal date** when the account has one, and a typed number only when it does not.
 
+- **With a Renewal date, it is automatic.** When a Leader or Client Admin picks or changes the **Renewal date** on **+ New account** or **Edit account**, Retentia shows **Days to Renewal (automatic)** as a read-only box marked *⟳ from Renewal Date*, with the number of calendar days from today. Under the date it says, for example, *Renewal in 60 days · Days to Renewal follows this date*. There is nothing to type: to change the number, change the Renewal date.
 - **It counts down by itself.** Every day (India time), Retentia recalculates Days to Renewal for every account that has a renewal date and rescores those accounts, so rules such as *renewal inside 90 days* fire on the right day without anyone typing a number.
-- **The renewal date wins.** For an account with a renewal date, Days to Renewal always follows that date: a number typed in the form, inline on the account page, or in an import is replaced by the calculated value when it is saved. To change it, change the **Renewal date**.
-- Accounts **without** a renewal date keep whatever Days to Renewal you type or import.
+- **On the account page** the Metrics table shows the number with an *⟳ auto · in 60 days* badge instead of the **✎ update** button, and *Last updated* reads *auto, from Renewal Date*. The page header reads, for example, *Renewal: 15 Feb 2027 (in 60 days)*. Once the date has passed it reads *passed 5 days ago* in red.
+- **In an import**, a Days to Renewal column is used only for accounts that have no Renewal date after the import. For the others the Renewal date wins and the column is ignored (nothing is logged for it).
+- **Without a Renewal date** the field stays a normal number box with the hint *No Renewal Date yet, so this number stays as typed*. Clearing an account's Renewal date hands the number back to typing.
 - Renewal dates are calendar days: the date you pick is the date saved, and "today" is the India calendar day for everyone in your workspace.
 
-![New account: picking a renewal date 75 days out fills in Days to Renewal](screenshots/workspace/34-new-account-renewal-autocalc.png)
+![Edit account: with a Renewal date, Days to Renewal is automatic and read-only](screenshots/workspace/61-days-to-renewal-automatic.png)
+
+![Account page: the auto badge replaces the update button, and Last updated says where the number comes from](screenshots/workspace/62-days-to-renewal-account-page.png)
+
+![No Renewal date: Days to Renewal is typed, with a hint to set a date](screenshots/workspace/63-days-to-renewal-no-date.png)
 
 ## Part 4 — Leaders & CXO Executive Guide
 
@@ -937,7 +943,7 @@ Hover any bar or segment for its exact value, or open **View as table** under a 
 
 **I was signed out while working.** Ten minutes passed without a click or save. Sign in again; anything you had saved is still there.
 
-**Sign-in says it is paused for 15 minutes.** There were 5 wrong passwords for your e-mail. Wait 15 minutes, or ask your Client Admin to reset your password (you will then choose a new one).
+**Sign-in says it is paused for 15 minutes.** There were 5 wrong passwords for your e-mail. Wait 15 minutes, or ask your Client Admin to unlock you: **Users & Access** shows *Locked until* next to your name, and **Unlock sign-in** on your user page lifts it at once. If you have forgotten the password, a **Reset password** also unlocks you (you then choose a new one). A Client Admin who is locked out asks the platform Super Admin.
 
 **Retentia asks me to choose a password even though I just signed in.** You signed in with a temporary password (new user or reset). Temporary passwords work once; choose your own to continue.
 
@@ -953,7 +959,7 @@ Hover any bar or segment for its exact value, or open **View as table** under a 
 
 **I cannot add a user.** Either the seat limit is reached (*Seat limit reached (25/25)…*) or the e-mail is already in use. Disable leavers (only active users count) or ask your Retentia contact to raise your plan's seat limit.
 
-**A new user cannot sign in.** Confirm they use the exact e-mail you entered, then use **Reset password** and share the new temporary password securely. If they typed a wrong password 5 times, their sign-in is paused for 15 minutes first.
+**A new user cannot sign in.** Confirm they use the exact e-mail you entered, then use **Reset password** and share the new temporary password securely. If they typed a wrong password 5 times, Users & Access shows *Locked until …* next to them: open the user and select **Unlock sign-in** (a password reset unlocks them too).
 
 **Where are e-mail or Slack alerts?** The Digest & Action Report is in-app and exportable in this edition. Use **Export .xlsx** or **Export .csv** to share it.
 
@@ -990,5 +996,6 @@ Hover any bar or segment for its exact value, or open **View as table** under a 
 | Date order in an import | Ambiguous dates such as 03/04/2027 are asked about, never guessed | 2.4 |
 | Number checks | Percentages 0–100, money never negative, Indian and international separators accepted, ambiguous numbers refused; a row with a bad value is skipped as a whole | 2.4 |
 | India-time calendar dates | Renewal dates are saved as the exact day; "today" is the India calendar day | 3.7 |
-| Days to Renewal counts down daily | It follows the Renewal date automatically | 3.7 |
+| Days to Renewal counts down daily | It follows the Renewal date automatically and cannot be typed over while there is one; typed only for accounts without a date | 3.7 |
+| Unlock sign-in | Users & Access shows *Locked until …*; **Unlock sign-in** (or a password reset) lifts a lock at once; the lock message now says who can unlock you | 1.1, 2.2 |
 | Faster for everyone | Large imports and rescoring no longer slow other users down; one import per workspace at a time | 2.3, 2.4 |
