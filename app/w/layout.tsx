@@ -6,6 +6,7 @@ import { NavLink } from "@/components/nav-link";
 import { BrandLogo } from "@/components/BrandLogo";
 import { HeaderAvatar } from "@/components/avatar";
 import { exitImpersonationAction, logoutAction } from "@/app/actions/auth";
+import { activeAlertCounts } from "@/lib/alerts";
 
 export const dynamic = "force-dynamic";
 
@@ -18,6 +19,7 @@ export default async function WorkspaceLayout({ children }: { children: React.Re
   const roleLine = ctx.impersonating ? "Platform Super Admin" : [role, ctx.user.is_company_admin ? "Company Admin" : null].filter(Boolean).join(" · ");
   const headline = ctx.impersonating ? "Platform Super Admin" : ctx.user.designation || roleLine || ctx.user.email;
   const cc = countryCode(ctx.user.country);
+  const alerts = activeAlertCounts(ctx);
   return (
     <div className="min-h-screen">
       {ctx.impersonating && (
@@ -37,6 +39,12 @@ export default async function WorkspaceLayout({ children }: { children: React.Re
             <NavLink href="/w" exact>Overview</NavLink>
             <NavLink href="/w/dashboard">Dashboard</NavLink>
             <NavLink href="/w/accounts">Accounts</NavLink>
+            <NavLink href="/w/alerts">
+              <span className="flex items-center justify-between">Alerts
+                {alerts.total > 0 && <span data-alert-badge={alerts.total} title={`${alerts.total} open or acknowledged alert(s): ${alerts.red} Red, ${alerts.yellow} Amber, ${alerts.info} Info`}
+                  className={`rounded-full px-1.5 text-[11px] font-semibold tabular-nums ${alerts.red ? "bg-rose-600 text-white" : "bg-amber-100 text-amber-800"}`}>{alerts.total}</span>}
+              </span>
+            </NavLink>
             <NavLink href="/w/digest">Digest &amp; Action Report</NavLink>
           </nav>
           {ctx.isAdmin && (

@@ -2,6 +2,8 @@ import "server-only";
 import { db } from "./db";
 import { describeNode, evalNode, type StoredValue } from "./metric-utils";
 import { ruleCategory } from "./categories";
+import { syncAlerts, type AlertTrigger } from "./alerts";
+import { todayIn } from "./dates";
 import type { ConditionNode, Explain, FiredRule, Metric, Rule, Status, Tenant } from "./types";
 
 const RANK: Record<Status, number> = { green: 0, yellow: 1, red: 2 };
@@ -54,7 +56,24 @@ function valuesFor(accountId: number): Map<number, StoredValue> {
   return new Map(rows.map((r) => [r.metric_id, { value_num: r.value_num, value_text: r.value_text }]));
 }
 
-function persist(tenantId: number, accountId: number, e: Explain) {
+/** Alerts the explanation calls for: each fired rule with raise_alert (severity = its flag, Info without one). */
+function alertTriggers(c: Ctx, e: Explain): AlertTrigger[] {
+  const byId = new Map(c.rules.map((r) => [r.rule.id, r.rule]));
+  return e.fired.filter((f) => byId.get(f.ruleId)?.raise_alert).map((f) => ({
+    ruleId: f.ruleId, ruleName: f.name, kind: "rule" as const, severity: f.flag === "none" ? "info" as const : f.flag,
+    summary: f.reason, recommendation: f.recommendation ?? "", category: f.category ?? null,
+  }));
+}
+
+function persist(c: Ctx, tenantId: number, accountId: number, e: Explain) {
+  // one transaction (a savepoint when called inside a slice): the score and its alerts change together
+  db().transaction(() => {
+    writeScore(tenantId, accountId, e);
+    syncAlerts(tenantId, accountId, alertTriggers(c, e), new Set(e.fired.map((f) => f.ruleId)));
+  })();
+}
+
+function writeScore(tenantId: number, accountId: number, e: Explain) {
   const prev = db().prepare("SELECT score, status FROM score_history WHERE account_id = ? ORDER BY id DESC LIMIT 1").get(accountId) as
     | { score: number; status: string }
     | undefined;
@@ -67,13 +86,13 @@ function persist(tenantId: number, accountId: number, e: Explain) {
 
 export function recalcAccount(tenantId: number, accountId: number) {
   const c = loadCtx(tenantId);
-  persist(tenantId, accountId, computeExplain(c, valuesFor(accountId)));
+  persist(c, tenantId, accountId, computeExplain(c, valuesFor(accountId)));
 }
 
 export function recalcAccounts(tenantId: number, accountIds: number[]) {
   const c = loadCtx(tenantId);
   db().transaction(() => {
-    for (const id of accountIds) persist(tenantId, id, computeExplain(c, valuesFor(id)));
+    for (const id of accountIds) persist(c, tenantId, id, computeExplain(c, valuesFor(id)));
   })();
 }
 
@@ -115,7 +134,7 @@ const fullGen = new Map<number, number>();
 export async function recalcAccountsAsync(tenantId: number, accountIds: number[]): Promise<boolean> {
   const gen = fullGen.get(tenantId) ?? 0;
   const c = loadCtx(tenantId);
-  return inSlices(accountIds, (id) => persist(tenantId, id, computeExplain(c, valuesFor(id))), () => (fullGen.get(tenantId) ?? 0) !== gen);
+  return inSlices(accountIds, (id) => persist(c, tenantId, id, computeExplain(c, valuesFor(id))), () => (fullGen.get(tenantId) ?? 0) !== gen);
 }
 
 /** Companies up to this size are rescored before the click returns; bigger ones in the background. */
@@ -130,7 +149,7 @@ export async function rescoreTenant(tenantId: number): Promise<{ count: number; 
   fullGen.set(tenantId, gen);
   const ids = (db().prepare("SELECT id FROM accounts WHERE tenant_id = ?").all(tenantId) as { id: number }[]).map((r) => r.id);
   const c = loadCtx(tenantId);
-  const job = inSlices(ids, (id) => persist(tenantId, id, computeExplain(c, valuesFor(id))), () => fullGen.get(tenantId) !== gen);
+  const job = inSlices(ids, (id) => persist(c, tenantId, id, computeExplain(c, valuesFor(id))), () => fullGen.get(tenantId) !== gen);
   if (ids.length < BACKGROUND_FROM) { await job; return { count: ids.length, background: false }; }
   job.catch((e) => console.error(`[rescore] company ${tenantId}:`, e));
   return { count: ids.length, background: true };
@@ -138,3 +157,25 @@ export async function rescoreTenant(tenantId: number): Promise<{ count: number; 
 
 export const rescoreMessage = (r: { count: number; background: boolean }) =>
   r.background ? `Rescoring ${r.count.toLocaleString("en-US")} accounts in the background; scores update within a minute.` : `Scores recalculated.`;
+
+/**
+ * Bump when explanations or alerts gain something that existing accounts should get without waiting for an
+ * edit (2026-12-17: recommendations, categories, alerts).
+ */
+export const SCORING_VERSION = "2026-12-17.alerts";
+
+/**
+ * Once per India calendar day per company (on its first request of the day), and at once after a
+ * SCORING_VERSION change: rescore the company in time slices. Alerts depend on time as well as on values
+ * (a suppression ends, a score-drop window moves on), so they are re-checked at least daily.
+ * After a version change small companies are rescored before the page is shown; otherwise in the background.
+ */
+export async function ensureFreshScores(tenantId: number): Promise<void> {
+  const key = `rescore:${tenantId}`;
+  const want = `${SCORING_VERSION}|${todayIn()}`;
+  const last = (db().prepare("SELECT value FROM app_meta WHERE key = ?").get(key) as { value: string } | undefined)?.value;
+  if (last === want) return;
+  db().prepare("INSERT INTO app_meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(key, want);
+  const job = rescoreTenant(tenantId).catch((e) => console.error(`[rescore] company ${tenantId}:`, e));
+  if (last?.split("|")[0] !== SCORING_VERSION) await job;
+}

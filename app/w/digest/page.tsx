@@ -2,6 +2,7 @@ import Link from "next/link";
 import { requireTenant } from "@/lib/auth";
 import { buildDigest } from "@/lib/digest";
 import { PageHeader, StatusBadge, Empty, fmtDate } from "@/components/ui";
+import { AlertsTable } from "@/components/alerts-table";
 
 export default async function DigestPage() {
   const ctx = await requireTenant();
@@ -14,8 +15,9 @@ export default async function DigestPage() {
         subtitle={`${label} report · changes since ${fmtDate(d.since.toISOString())} · ${d.accounts} account(s) in your visibility${ctx.isAdmin ? " (whole company)" : ""}`}
         actions={<><a className="btn-secondary" href="/api/digest/export?format=xlsx">Export .xlsx</a><a className="btn-secondary" href="/api/digest/export?format=csv">Export .csv</a></>}
       />
-      <div className="grid grid-cols-3 gap-4">
+      <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
         <div className="card"><div className="label">Red / Amber &amp; drops</div><div className="text-2xl font-semibold text-rose-600">{d.risks.length}</div><div className="text-xs text-slate-500">{d.risks.filter((r) => r.worsened).length} worsened this period</div></div>
+        <div className="card"><div className="label">Open alerts</div><div className="text-2xl font-semibold text-rose-600">{d.alerts.length}</div><div className="text-xs text-slate-500">{d.alerts.filter((a) => a.severity === "red").length} Red · {d.alerts.filter((a) => a.status === "open").length} not yet acknowledged</div></div>
         <div className="card"><div className="label">Renewals ≤ {ctx.tenant.renewal_window_days} days</div><div className="text-2xl font-semibold">{d.renewals.length}</div><div className="text-xs text-slate-500">{d.renewals.filter((r) => r.account.status !== "green").length} not Green</div></div>
         <div className="card"><div className="label">Stale manual fields (&gt; {ctx.tenant.stale_days}d)</div><div className="text-2xl font-semibold text-amber-600">{d.stale.length}</div><div className="text-xs text-slate-500">across {new Set(d.stale.map((s) => s.account.id)).size} account(s)</div></div>
       </div>
@@ -44,7 +46,14 @@ export default async function DigestPage() {
       </section>
 
       <section className="card p-0">
-        <h2 className="h2 px-5 pt-4">2 · Upcoming renewals</h2>
+        <h2 className="h2 px-5 pt-4">2 · Open alerts</h2>
+        <p className="muted px-5">Open and acknowledged alerts on the accounts in your view, worst first.</p>
+        {d.alerts.length === 0 ? <div className="p-5"><Empty>No open alerts.</Empty></div> : <AlertsTable rows={d.alerts.slice(0, 300)} />}
+        {d.alerts.length > 300 && <p className="muted px-5 pb-4">Showing 300 of {d.alerts.length}. Export for the full list.</p>}
+      </section>
+
+      <section className="card p-0">
+        <h2 className="h2 px-5 pt-4">3 · Upcoming renewals</h2>
         {d.renewals.length === 0 ? <div className="p-5"><Empty>No renewals in the next {ctx.tenant.renewal_window_days} days.</Empty></div> : (
           <table className="table mt-2">
             <thead><tr><th>Account</th><th>Renewal</th><th>Days</th><th>Health</th><th>Owner</th></tr></thead>
@@ -64,7 +73,7 @@ export default async function DigestPage() {
       </section>
 
       <section className="card p-0">
-        <h2 className="h2 px-5 pt-4">3 · Stale manual fields</h2>
+        <h2 className="h2 px-5 pt-4">4 · Stale manual fields</h2>
         <p className="muted px-5">CSM &amp; Manager updatable fields never set or not refreshed in {ctx.tenant.stale_days} days.</p>
         {d.stale.length === 0 ? <div className="p-5"><Empty>All manual fields are fresh.</Empty></div> : (
           <table className="table mt-2">

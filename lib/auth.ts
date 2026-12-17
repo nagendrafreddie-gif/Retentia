@@ -10,6 +10,7 @@ import {
 } from "./session-config";
 import { isStrongPassword } from "./password-policy";
 import { ensureDailyRenewalCountdown } from "./renewal-sync";
+import { ensureFreshScores } from "./scoring";
 import type { Tenant, User } from "./types";
 
 /** NULL = fully signed in; otherwise the step the user must finish before anything else works. */
@@ -141,6 +142,7 @@ export async function getCtx(): Promise<Ctx | null> {
     if (!tenant || tenant.status !== "active") return null; // suspended tenants are locked out
   }
   if (tenant) ensureDailyRenewalCountdown(tenant.id); // first request of the India day counts renewals down
+  if (tenant) await ensureFreshScores(tenant.id); // daily (and after a scoring change): rescore, re-check alerts
   return {
     user, token, isSuper, tenant, impersonating,
     isAdmin: impersonating || (!isSuper && !!user.is_company_admin),

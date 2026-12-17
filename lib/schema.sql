@@ -176,7 +176,9 @@ CREATE TABLE IF NOT EXISTS rules (
   sort_order INTEGER NOT NULL DEFAULT 0,
   created_at TEXT NOT NULL DEFAULT (datetime('now')),
   -- recommended action shown when the rule fires (older databases get it via additive migration in lib/db.ts)
-  recommendation TEXT NOT NULL DEFAULT ''
+  recommendation TEXT NOT NULL DEFAULT '',
+  -- 1 = open an alert when the rule fires (older databases: set where the rule has a flag)
+  raise_alert INTEGER NOT NULL DEFAULT 0
 );
 
 CREATE TABLE IF NOT EXISTS score_history (
@@ -203,3 +205,37 @@ CREATE TABLE IF NOT EXISTS audit_log (
 );
 CREATE INDEX IF NOT EXISTS idx_audit_tenant ON audit_log(tenant_id, created_at);
 CREATE INDEX IF NOT EXISTS idx_audit_account ON audit_log(account_id);
+
+-- early-warning alerts: opened when a rule with raise_alert fires, closed automatically when it stops firing,
+-- and worked by people (acknowledge, resolve with a reason, suppress with a reason, reopen).
+-- At most one open/acknowledged alert per account and rule.
+CREATE TABLE IF NOT EXISTS alerts (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  tenant_id INTEGER NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+  account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+  rule_id INTEGER REFERENCES rules(id) ON DELETE SET NULL,
+  rule_name TEXT NOT NULL,
+  kind TEXT NOT NULL DEFAULT 'rule' CHECK (kind IN ('rule','score_drop')),
+  severity TEXT NOT NULL CHECK (severity IN ('red','yellow','info')),
+  status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open','acknowledged','resolved','suppressed')),
+  trigger_summary TEXT NOT NULL DEFAULT '',
+  recommendation TEXT NOT NULL DEFAULT '',
+  category TEXT,
+  opened_at TEXT NOT NULL DEFAULT (datetime('now')),
+  acknowledged_at TEXT,
+  acknowledged_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  resolved_at TEXT,
+  resolved_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  resolution_type TEXT,
+  resolution_notes TEXT,
+  suppressed_at TEXT,
+  suppressed_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  suppression_reason TEXT,
+  suppression_notes TEXT,
+  suppressed_until TEXT,
+  auto_closed INTEGER NOT NULL DEFAULT 0,
+  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_alerts_tenant_status ON alerts(tenant_id, status);
+CREATE INDEX IF NOT EXISTS idx_alerts_account ON alerts(account_id);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_alerts_one_active ON alerts(account_id, rule_id) WHERE status IN ('open','acknowledged');

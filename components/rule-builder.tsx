@@ -91,7 +91,7 @@ export function RuleEditor({
   metrics, rule, onDone,
 }: {
   metrics: RBMetric[];
-  rule?: { id: number; name: string; points: number; flag: "none" | "yellow" | "red"; active: boolean; condition: ConditionNode; recommendation?: string };
+  rule?: { id: number; name: string; points: number; flag: "none" | "yellow" | "red"; active: boolean; condition: ConditionNode; recommendation?: string; raise_alert?: boolean };
   onDone?: () => void;
 }) {
   const router = useRouter();
@@ -100,6 +100,7 @@ export function RuleEditor({
   const [flag, setFlag] = useState(rule?.flag ?? "none");
   const [active, setActive] = useState(rule?.active ?? true);
   const [recommendation, setRecommendation] = useState(rule?.recommendation ?? "");
+  const [raiseAlert, setRaiseAlert] = useState(rule?.raise_alert ?? (rule ? rule.flag !== "none" : false));
   const root: Group = rule?.condition.type === "group" ? rule.condition : rule ? { type: "group", op: "AND", children: [rule.condition] } : { type: "group", op: "AND", children: [defaultCond(metrics)] };
   const [cond, setCond] = useState<Group>(root);
   const [msg, setMsg] = useState<{ ok?: string; error?: string } | null>(null);
@@ -113,7 +114,11 @@ export function RuleEditor({
         <div className="md:col-span-3"><label className="label">Rule name</label><input className="input" required value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Renewal at risk" /></div>
         <div><label className="label">Points (− deduct / + add)</label><input type="number" className="input" required value={points} onChange={(e) => setPoints(e.target.value)} /></div>
         <div><label className="label">Flag</label>
-          <select className="input" value={flag} onChange={(e) => setFlag(e.target.value as typeof flag)}><option value="none">No flag</option><option value="yellow">Flag Amber</option><option value="red">Flag Red</option></select></div>
+          <select className="input" value={flag} onChange={(e) => {
+            const f = e.target.value as typeof flag;
+            if (flag === "none" && f !== "none") setRaiseAlert(true); // choosing a flag turns alerts on (can be unticked)
+            setFlag(f);
+          }}><option value="none">No flag</option><option value="yellow">Flag Amber</option><option value="red">Flag Red</option></select></div>
         <div className="flex items-end pb-2"><label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={active} onChange={(e) => setActive(e.target.checked)} /> Active</label></div>
       </div>
       <GroupEditor g={cond} metrics={metrics} onChange={setCond} depth={0} />
@@ -122,13 +127,15 @@ export function RuleEditor({
         <textarea className="input" rows={2} maxLength={500} value={recommendation} onChange={(e) => setRecommendation(e.target.value)}
           placeholder="e.g. Schedule a recovery call with the executive sponsor within 7 days." />
       </div>
+      <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={raiseAlert} onChange={(e) => setRaiseAlert(e.target.checked)} /> Raise an alert when this rule fires
+        <span className="text-xs text-slate-400">(someone must acknowledge and resolve it; it closes by itself when the rule stops firing)</span></label>
       <div className="flex items-center gap-3">
         <button type="button" className="btn-primary" disabled={pending} onClick={() => start(async () => {
-          const r = await saveRuleAction(rule?.id ?? null, { name, points: Number(points), flag, active, condition: cond, recommendation });
+          const r = await saveRuleAction(rule?.id ?? null, { name, points: Number(points), flag, active, condition: cond, recommendation, raise_alert: raiseAlert });
           setMsg(r);
           if (r?.ok) {
             router.refresh();
-            if (!rule) { setName(""); setPoints("-10"); setFlag("none"); setRecommendation(""); setCond({ type: "group", op: "AND", children: [defaultCond(metrics)] }); }
+            if (!rule) { setName(""); setPoints("-10"); setFlag("none"); setRecommendation(""); setRaiseAlert(false); setCond({ type: "group", op: "AND", children: [defaultCond(metrics)] }); }
             onDone?.();
           }
         })}>{pending ? "Saving…" : rule ? "Save rule" : "Add rule"}</button>

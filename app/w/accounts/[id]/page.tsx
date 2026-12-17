@@ -17,6 +17,8 @@ import { deleteAccountAction } from "@/app/actions/accounts";
 import type { Explain } from "@/lib/types";
 import { ruleCategories } from "@/lib/scoring";
 import { CATEGORY_LABEL, METRIC_CATEGORIES, type MetricCategory } from "@/lib/categories";
+import { scopedAlerts } from "@/lib/alerts";
+import { AlertsTable } from "@/components/alerts-table";
 import { flagLabel, statusFromParam, statusLabel } from "@/lib/status";
 
 export default async function AccountDetail({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ seg?: string; hs?: string }> }) {
@@ -44,6 +46,8 @@ export default async function AccountDetail({ params, searchParams }: { params: 
     byCat.set(c, e);
   }
   const drivers = METRIC_CATEGORIES.filter((c) => byCat.has(c)).map((c) => ({ c, ...byCat.get(c)! })).sort((x, y) => x.lost - y.lost);
+  const alertsNow = scopedAlerts(ctx, { account: id, status: "active" });
+  const alertsPast = scopedAlerts(ctx, { account: id, status: "all" }, 40).filter((x) => x.status === "resolved" || x.status === "suppressed");
   const history = db().prepare("SELECT score, status, recorded_at FROM score_history WHERE account_id = ? ORDER BY id DESC LIMIT 12").all(id) as { score: number; status: "green" | "yellow" | "red"; recorded_at: string }[];
   const audit = db().prepare("SELECT l.* FROM audit_log l WHERE l.account_id = ? AND l.tenant_id = ? ORDER BY l.id DESC LIMIT 100").all(id, ctx.tenant.id) as AuditRow[];
   const shared = db().prepare(
@@ -163,6 +167,20 @@ export default async function AccountDetail({ params, searchParams }: { params: 
           )}
         </div>
       </div>
+
+      <section id="alerts" className="card p-0">
+        <div className="flex items-baseline justify-between px-5 pt-4">
+          <h2 className="h2">Alerts</h2>
+          <Link className="link text-xs" href="/w/alerts">All alerts →</Link>
+        </div>
+        {alertsNow.length === 0 ? <p className="muted px-5 py-3">No open alerts on this account.</p> : <AlertsTable rows={alertsNow} showAccount={false} />}
+        {alertsPast.length > 0 && (
+          <details className="px-5 pb-4">
+            <summary className="cursor-pointer text-xs text-slate-500 hover:text-indigo-600">History: {alertsPast.length} resolved or suppressed alert(s)</summary>
+            <AlertsTable rows={alertsPast} showAccount={false} />
+          </details>
+        )}
+      </section>
 
       <div className="card p-0">
         <h2 className="h2 px-5 pt-4">Metrics</h2>

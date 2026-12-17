@@ -6,6 +6,9 @@ import type { TenantCtx } from "./auth";
 import type { Explain, Status } from "./types";
 import { statusLabel } from "./status";
 import { daysBetween, todayIn } from "./dates";
+import { scopedAlerts, type AlertRow } from "./alerts";
+import { SEVERITY_LABEL, ALERT_STATUS_LABEL, ageDays } from "./alert-shared";
+import { categoryLabel } from "./categories";
 
 const PERIOD_DAYS = { daily: 1, weekly: 7, monthly: 30 } as const;
 const RANK: Record<Status, number> = { green: 0, yellow: 1, red: 2 };
@@ -72,7 +75,10 @@ export function buildDigest(ctx: TenantCtx) {
     }
   stale.sort((x, y) => (x.lastUpdated ?? "").localeCompare(y.lastUpdated ?? ""));
 
-  return { periodDays, since, schedule: t.report_schedule, accounts: accounts.length, risks, renewals, stale };
+  // open + acknowledged alerts on the accounts in view (same visibility)
+  const alerts: AlertRow[] = scopedAlerts(ctx, { status: "active" }, 5000);
+
+  return { periodDays, since, schedule: t.report_schedule, accounts: accounts.length, risks, alerts, renewals, stale };
 }
 
 export function digestSheets(d: ReturnType<typeof buildDigest>) {
@@ -82,6 +88,12 @@ export function digestSheets(d: ReturnType<typeof buildDigest>) {
       Status: statusLabel(r.account.status, ""), Score: r.account.score, "Status at period start": r.prevStatus ? statusLabel(r.prevStatus) : "n/a",
       "Score at period start": r.prevScore ?? "", "Score change": r.delta ?? "", Worsened: r.worsened ? "Yes" : "No",
       "Renewal Date": r.account.renewal_date ?? "", "Top drivers": r.drivers, "Recommended actions": r.actions.join(" | "),
+    })),
+    "Open Alerts": d.alerts.map((a) => ({
+      Account: a.account_name, Owner: a.owner_name ?? "", "Business Unit": a.bu_name ?? "", Severity: SEVERITY_LABEL[a.severity],
+      Status: ALERT_STATUS_LABEL[a.status], Alert: a.rule_name, Trigger: a.trigger_summary,
+      Category: a.kind === "score_drop" ? "Score drop" : categoryLabel(a.category), "Recommended action": a.recommendation,
+      Opened: a.opened_at, "Age (days)": ageDays(a.opened_at), "Acknowledged by": a.acknowledged_name ?? "",
     })),
     "Upcoming Renewals": d.renewals.map((r) => ({
       Account: r.account.name, Owner: r.account.owner_name ?? "", "Business Unit": r.account.bu_name ?? "",

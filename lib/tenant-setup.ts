@@ -51,6 +51,7 @@ export function applyStarterConfig(tenantId: number) {
     ids.set(m.name, Number(r.lastInsertRowid));
   });
   const id = (n: string) => ids.get(n)!;
-  const insR = db().prepare("INSERT INTO rules (tenant_id, name, condition_json, points, flag, sort_order, recommendation) VALUES (?,?,?,?,?,?,?)");
-  STARTER_RULES.forEach((r, i) => insR.run(tenantId, r.name, JSON.stringify(r.cond(id)), r.points, r.flag, i, r.recommendation));
+  const insR = db().prepare("INSERT INTO rules (tenant_id, name, condition_json, points, flag, sort_order, recommendation, raise_alert) VALUES (?,?,?,?,?,?,?,?)");
+  // rules that flag Amber/Red raise alerts
+  STARTER_RULES.forEach((r, i) => insR.run(tenantId, r.name, JSON.stringify(r.cond(id)), r.points, r.flag, i, r.recommendation, r.flag !== "none" ? 1 : 0));
 }

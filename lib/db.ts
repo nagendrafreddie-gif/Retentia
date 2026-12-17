@@ -18,7 +18,7 @@ export const DEFAULT_SUPERADMIN_EMAIL = "superadmin@platform.io";
 export const PUBLISHED_PASSWORDS = ["ChangeMe@2026", "Demo@2026"];
 
 /** bump when migrate() gains steps, so a hot-reloaded dev server re-runs it on its cached handle */
-const MIGRATION_VERSION = 9;
+const MIGRATION_VERSION = 10;
 
 type G = typeof globalThis & { __retentiaDb?: Database.Database; __retentiaMigratedV?: number };
 
@@ -131,6 +131,43 @@ function migrate(db: Database.Database) {
       db.prepare("INSERT INTO app_meta (key, value) VALUES ('metric_categories_v1', ?)").run(`${new Date().toISOString()} set ${n}`);
     })();
   }
+  // alert workflow (2026-12-17): rules that flag Amber/Red raise alerts unless an admin turns it off
+  if (!(db.prepare("PRAGMA table_info(rules)").all() as { name: string }[]).some((c) => c.name === "raise_alert")) {
+    db.transaction(() => {
+      db.exec("ALTER TABLE rules ADD COLUMN raise_alert INTEGER NOT NULL DEFAULT 0");
+      db.exec("UPDATE rules SET raise_alert = 1 WHERE flag != 'none'");
+    })();
+  }
+  db.exec(`CREATE TABLE IF NOT EXISTS alerts (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  tenant_id INTEGER NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+  account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+  rule_id INTEGER REFERENCES rules(id) ON DELETE SET NULL,
+  rule_name TEXT NOT NULL,
+  kind TEXT NOT NULL DEFAULT 'rule' CHECK (kind IN ('rule','score_drop')),
+  severity TEXT NOT NULL CHECK (severity IN ('red','yellow','info')),
+  status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open','acknowledged','resolved','suppressed')),
+  trigger_summary TEXT NOT NULL DEFAULT '',
+  recommendation TEXT NOT NULL DEFAULT '',
+  category TEXT,
+  opened_at TEXT NOT NULL DEFAULT (datetime('now')),
+  acknowledged_at TEXT,
+  acknowledged_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  resolved_at TEXT,
+  resolved_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  resolution_type TEXT,
+  resolution_notes TEXT,
+  suppressed_at TEXT,
+  suppressed_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  suppression_reason TEXT,
+  suppression_notes TEXT,
+  suppressed_until TEXT,
+  auto_closed INTEGER NOT NULL DEFAULT 0,
+  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_alerts_tenant_status ON alerts(tenant_id, status);
+CREATE INDEX IF NOT EXISTS idx_alerts_account ON alerts(account_id);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_alerts_one_active ON alerts(account_id, rule_id) WHERE status IN ('open','acknowledged');`);
 }
 
 /** Category of each starter metric (new companies get them from lib/tenant-setup.ts; older ones by this migration). */

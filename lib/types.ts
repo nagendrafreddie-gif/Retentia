@@ -49,6 +49,8 @@ export interface Rule {
   flag: "none" | "yellow" | "red"; active: number; sort_order: number;
   /** what the account owner should do when this rule fires (shown in explanations, the Digest and alerts) */
   recommendation: string;
+  /** 1 = an alert is opened while this rule fires */
+  raise_alert: number;
 }
 
 export interface FiredRule {

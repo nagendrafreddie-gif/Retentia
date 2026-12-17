@@ -8,6 +8,7 @@ import { buTree } from "@/lib/bu";
 import { statusParam } from "@/lib/status";
 import type { Explain } from "@/lib/types";
 import { ruleCategories } from "@/lib/scoring";
+import { activeAlertCounts } from "@/lib/alerts";
 import { CATEGORY_LABEL, METRIC_CATEGORIES, type MetricCategory } from "@/lib/categories";
 import { PageHeader, Empty, StatusBadge } from "@/components/ui";
 import { familyStats } from "@/lib/hierarchy";
@@ -152,6 +153,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
     .sort((x, y) => y.s.arrTotal - x.s.arrTotal || y.s.members - x.s.members || x.p.name.localeCompare(y.p.name))
     .slice(0, 6);
 
+  const alertCounts = activeAlertCounts(ctx, new Set(rows.map((r) => r.id)));
   const fileName = `Retentia-Dashboard-${t.name.replace(/[^A-Za-z0-9]+/g, "-")}-${today}`;
   const kpi = (label: string, value: string | number, sub?: string, tone = "text-slate-900") => (
     <div className="card py-4"><div className="label">{label}</div><div className={`text-2xl font-semibold tabular-nums ${tone}`}>{value}</div>{sub && <div className="mt-0.5 text-xs text-slate-500">{sub}</div>}</div>
@@ -184,12 +186,17 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
 
       {rows.length === 0 ? <Empty>No accounts in this view yet.</Empty> : (
         <>
-          <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
+          <div className="grid grid-cols-2 gap-4 md:grid-cols-5">
             {kpi("Accounts", rows.length, `${counts.none} not scored`)}
             {kpi("Avg health score", avg ?? "—", firstTrend != null && lastTrend != null ? `${lastTrend - firstTrend >= 0 ? "▲" : "▼"} ${Math.abs(lastTrend - firstTrend)} over 12 weeks` : undefined)}
             {kpi("At-risk renewals ≤ 90d", atRisk90, "Red or Amber, renewing in 90 days", atRisk90 ? "text-rose-600" : undefined)}
             {arrMetric ? kpi(`${arrMetric.name} at risk ≤ 90d`, money(atRiskArr90), `of ${money(arrTotal)} total ${arrMetric.name}`, atRiskArr90 ? "text-rose-600" : undefined)
               : kpi("Overdue renewals", overdue, "renewal date has passed", overdue ? "text-amber-600" : undefined)}
+            <Link href={`/w/alerts${buSel ? `?bu=${buSel}` : ""}`} className="card block py-4 hover:ring-1 hover:ring-indigo-300" aria-label="Open alerts">
+              <div className="label">Open alerts</div>
+              <div className={`text-2xl font-semibold tabular-nums ${alertCounts.red ? "text-rose-600" : alertCounts.total ? "text-amber-600" : "text-slate-900"}`}>{alertCounts.total}</div>
+              <div className="mt-0.5 text-xs"><span className="text-rose-600">{alertCounts.red} Red</span> · <span className="text-amber-600">{alertCounts.yellow} Amber</span>{alertCounts.info ? <> · <span className="text-slate-500">{alertCounts.info} Info</span></> : null}</div>
+            </Link>
           </div>
 
           <div className="grid gap-6 lg:grid-cols-5">

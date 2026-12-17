@@ -13,7 +13,7 @@ const args = process.argv.slice(2);
 if (args.includes("scale")) {
   await import("./phase5-scale.mjs");
 } else {
-  const want = args.length ? args.map(Number) : [1, 2, 3, 4, 6, 7, 8, 9, 10];
+  const want = args.length ? args.map(Number) : [1, 2, 3, 4, 6, 7, 8, 9, 10, 11];
   const dbPath = freshDbPath("isolation");
   const port = Number(process.env.TEST_PORT || 3410);
   const srv = await startServer(dbPath, port, { SUPERADMIN_PASSWORD: PW, RETENTIA_RETENTION_INTERVAL_MS: "10000" });
@@ -33,6 +33,7 @@ if (args.includes("scale")) {
       8: async () => (await import("./phase8-renewal-countdown.mjs")).phase8(srv.base, dbPath, S),
       9: async () => (await import("./phase9-recommendations.mjs")).phase9(srv.base, dbPath, S),
       10: async () => (await import("./phase10-categories.mjs")).phase10(srv.base, dbPath, S),
+      11: async () => (await import("./phase11-alerts.mjs")).phase11(srv.base, dbPath, S),
     };
     for (const p of want) failed += await phases[p]();
   } finally {

@@ -17,6 +17,7 @@ export async function GET(req: Request) {
   }
   return xlsxResponse(sheets, `${base}.xlsx`, {
     "Risks & Score Drops": ["Account", "Owner", "Status", "Score"],
+    "Open Alerts": ["Account", "Owner", "Severity", "Status", "Alert", "Recommended action"],
     "Upcoming Renewals": ["Account", "Owner", "Renewal Date"],
     "Stale Manual Fields": ["Account", "Owner", "Field", "Last updated"],
   });

@@ -211,7 +211,7 @@ export class Suite {
 export function fingerprint(dbPath, tenantId) {
   const d = new Database(dbPath, { readonly: true });
   const parts = [];
-  for (const t of ["users", "accounts", "metrics", "metric_values", "rules", "business_units", "roles", "user_bu_grants", "user_account_grants", "score_history"]) {
+  for (const t of ["users", "accounts", "metrics", "metric_values", "rules", "business_units", "roles", "user_bu_grants", "user_account_grants", "score_history", "alerts"]) {
     parts.push(t + JSON.stringify(d.prepare(`SELECT * FROM ${t} WHERE tenant_id = ? ORDER BY rowid`).all(tenantId)));
   }
   parts.push(JSON.stringify(d.prepare("SELECT * FROM tenants WHERE id = ?").get(tenantId)));
