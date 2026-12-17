@@ -3,16 +3,24 @@ import { useState } from "react";
 import { ActionForm, Submit } from "./forms";
 import { MetricInput, type MetricLite } from "./metric-input";
 import { updateMetricInlineAction } from "@/app/actions/accounts";
-import { daysUntil } from "@/lib/renewal";
+import { daysUntil, renewalCountdownText } from "@/lib/renewal";
 
 /**
- * `renewalDate` is passed only for the Days to Renewal metric: the editor then offers the
- * value calculated from the account's Renewal Date (still editable).
+ * `renewalDate` is passed only for the Days to Renewal metric. While the account has a Renewal
+ * Date the value is the countdown: shown with where it comes from, and not editable here (the
+ * server refuses it too). Without one, the number can be typed as before.
  */
 export function InlineMetric({ accountId, m, display, raw, renewalDate }: { accountId: number; m: MetricLite; display: string; raw: string; renewalDate?: string | null }) {
   const [editing, setEditing] = useState(false);
   const [val, setVal] = useState(raw);
-  const suggested = renewalDate !== undefined ? daysUntil(renewalDate) : null;
+  const countdown = renewalDate !== undefined ? daysUntil(renewalDate) : null;
+  if (countdown != null)
+    return (
+      <span className="inline-flex flex-wrap items-center gap-2" title="Counted from the account's Renewal Date. Change the Renewal Date (Edit account) to change it.">
+        <span className={countdown < 0 ? "font-medium text-red-700" : ""}>{countdown}</span>
+        <span className="rounded bg-indigo-50 px-1.5 py-0.5 text-xs text-indigo-700">⟳ auto · {renewalCountdownText(countdown)}</span>
+      </span>
+    );
   if (!m.editable) return <span>{display}</span>;
   if (!editing)
     return (
@@ -28,11 +36,8 @@ export function InlineMetric({ accountId, m, display, raw, renewalDate }: { acco
         <Submit>Save</Submit>
         <button type="button" className="btn-ghost" onClick={() => setEditing(false)}>Cancel</button>
       </div>
-      {suggested != null && (
-        <p className="text-xs text-slate-500">
-          {val === String(suggested) ? <span className="text-indigo-600">Auto-calculated from Renewal Date ({suggested} days).</span>
-            : <>Renewal Date suggests {suggested} days. <button type="button" className="link" onClick={() => setVal(String(suggested))}>Use {suggested}</button></>}
-        </p>
+      {renewalDate === null && (
+        <p className="text-xs text-slate-500">This account has no Renewal Date, so the number stays as typed. Set a Renewal Date (Edit account) and it counts down by itself.</p>
       )}
     </ActionForm>
   );

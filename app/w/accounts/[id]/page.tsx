@@ -5,7 +5,7 @@ import { db } from "@/lib/db";
 import { canSeeAccount, assignableOwners, canManageAccounts } from "@/lib/scope";
 import { ACCOUNT_SELECT, lookups, metricLites, parentOptions, scopedAccounts, valuesByAccount, type AccountRow } from "@/lib/queries";
 import { arrMetric, familyStats, money } from "@/lib/hierarchy";
-import { daysUntil } from "@/lib/renewal";
+import { daysUntil, isDaysToRenewal, renewalCountdownText } from "@/lib/renewal";
 import { tenantMetrics } from "@/lib/accounts";
 import { formatMetricValue, rawMetricValue, FORMAT_LABEL } from "@/lib/metric-utils";
 import { PageHeader, StatusBadge, Pill, fmtDate } from "@/components/ui";
@@ -16,7 +16,6 @@ import { ConfirmSubmit } from "@/components/forms";
 import { deleteAccountAction } from "@/app/actions/accounts";
 import type { Explain } from "@/lib/types";
 import { flagLabel, statusFromParam, statusLabel } from "@/lib/status";
-import { DAYS_TO_RENEWAL_RE } from "@/lib/renewal";
 
 export default async function AccountDetail({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ seg?: string; hs?: string }> }) {
   const ctx = await requireTenant();
@@ -72,7 +71,7 @@ export default async function AccountDetail({ params, searchParams }: { params: 
       )}
       <PageHeader
         title={a.name}
-        subtitle={`Owner: ${a.owner_name ?? "Unassigned"} · Internal unit: ${a.bu_name ?? "—"} · Renewal: ${fmtDate(a.renewal_date)}${daysToRenewal != null ? ` (${daysToRenewal} days)` : ""}`}
+        subtitle={`Owner: ${a.owner_name ?? "Unassigned"} · Internal unit: ${a.bu_name ?? "—"} · Renewal: ${fmtDate(a.renewal_date)}${daysToRenewal != null ? ` (${renewalCountdownText(daysToRenewal)})` : ""}`}
         actions={
           <>
             <AccountModal
@@ -147,9 +146,9 @@ export default async function AccountDetail({ params, searchParams }: { params: 
               return (
                 <tr key={m.id}>
                   <td className="font-medium">{m.name}<div className="text-xs font-normal text-slate-400">{m.direction === "higher" ? "↑ Higher is better" : "↓ Lower is better"}</div></td>
-                  <td><InlineMetric accountId={id} m={lites[i]} display={formatMetricValue(m, v)} raw={rawMetricValue(m, v)} renewalDate={DAYS_TO_RENEWAL_RE.test(m.name) ? a.renewal_date : undefined} /></td>
+                  <td><InlineMetric accountId={id} m={lites[i]} display={formatMetricValue(m, v)} raw={rawMetricValue(m, v)} renewalDate={isDaysToRenewal(m) ? a.renewal_date : undefined} /></td>
                   <td className="text-xs">{FORMAT_LABEL[m.format]}<div>{m.editable_by === "csm" ? <Pill tone="indigo">CSM &amp; Manager updatable</Pill> : <Pill>Import / Admin only</Pill>}</div></td>
-                  <td className="text-xs">{v ? <>{fmtDate(v.updated_at)}<div className="text-slate-400">{v.source === "import" ? "via import" : v.updated_by_name ?? ""}</div></> : "—"}{stale && <div><Pill tone="amber">Stale</Pill></div>}</td>
+                  <td className="text-xs">{v ? <>{fmtDate(v.updated_at)}<div className="text-slate-400">{v.source === "import" ? "via import" : v.source === "renewal_date" ? "auto, from Renewal Date" : v.updated_by_name ?? ""}</div></> : "—"}{stale && <div><Pill tone="amber">Stale</Pill></div>}</td>
                 </tr>
               );
             })}

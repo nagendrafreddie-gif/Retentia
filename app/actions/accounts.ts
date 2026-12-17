@@ -7,7 +7,8 @@ import { audit } from "@/lib/audit";
 import { assignableOwners, canManageAccounts, canSeeAccount } from "@/lib/scope";
 import { canEditMetric, tenantMetrics, writeMetricValue } from "@/lib/accounts";
 import { recalcAccount, rescoreMessage, rescoreTenant } from "@/lib/scoring";
-import { syncRenewalCountdown } from "@/lib/renewal-sync";
+import { renewalDrivenDate, syncRenewalCountdown } from "@/lib/renewal-sync";
+import { RENEWAL_DRIVEN_MSG } from "@/lib/renewal";
 import type { Account, ActionResult } from "@/lib/types";
 import { assertValidParent, type ParentRef } from "@/lib/hierarchy";
 import { cleanLabel } from "@/lib/hierarchy-shared";
@@ -122,6 +123,7 @@ export async function saveAccountAction(accountId: number | null, _: ActionResul
       for (const m of tenantMetrics(t)) {
         const key = `metric_${m.id}`;
         if (!fd.has(key) || !canEditMetric(ctx, m)) continue;
+        if (renewalDrivenDate(t, id, m.id)) continue; // counted from the Renewal Date (synced below), never typed over
         const c = writeMetricValue(t, id, m, fd.get(key), ctx.user.id, "manual");
         if (c) changes.push(c);
       }
@@ -151,6 +153,7 @@ export async function updateMetricInlineAction(accountId: number, metricId: numb
   const m = tenantMetrics(t).find((x) => x.id === metricId);
   if (!m) return { error: "Metric not found." };
   if (!canEditMetric(ctx, m)) return { error: `${m.name} is updated via data import / admin only.` };
+  if (renewalDrivenDate(t, accountId, m.id)) return { error: RENEWAL_DRIVEN_MSG };
   let change: string | null;
   try {
     change = writeMetricValue(t, accountId, m, fd.get("value"), ctx.user.id, "manual");

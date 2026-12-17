@@ -6,7 +6,7 @@ import { audit } from "@/lib/audit";
 import { tenantMetrics, writeMetricValue } from "@/lib/accounts";
 import { inSlices, recalcAccountsAsync } from "@/lib/scoring";
 import { parseMetricInput } from "@/lib/metric-utils";
-import { syncRenewalCountdown } from "@/lib/renewal-sync";
+import { renewalDrivenDate, syncRenewalCountdown } from "@/lib/renewal-sync";
 import { assertValidParent } from "@/lib/hierarchy";
 import { cleanLabel } from "@/lib/hierarchy-shared";
 import { dupKey, formulaError, lengthError, TEXT_LIMITS } from "@/lib/text-input";
@@ -110,6 +110,7 @@ export async function importAccountsAction(payload: { fileName: string; rows: Im
           if (!m) continue;
           const blank = cell.v === null || cell.v === undefined || String(cell.v).trim() === "";
           if (blank && !payload.blankClears) continue;
+          if (renewalDrivenDate(t, acc.id, m.id)) continue; // the Renewal Date wins: counted down after the import
           try {
             const c = writeMetricValue(t, acc.id, m, cell.v, ctx.user.id, "import", cell.w);
             if (c) changes.push(c);

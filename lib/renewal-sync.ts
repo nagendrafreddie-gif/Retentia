@@ -1,18 +1,36 @@
 import "server-only";
 import { db } from "./db";
 import { todayIn } from "./dates";
-import { daysUntil, DAYS_TO_RENEWAL_RE } from "./renewal";
+import { daysUntil, isDaysToRenewal } from "./renewal";
 import { recalcAccountsAsync } from "./scoring";
 
 /**
  * Keeps the "Days to Renewal" metric equal to the days left until each account's renewal date, counted
  * from today in India. It used to be a typed-in number that never counted down, while scoring rules
- * (e.g. "renewal within 90 days") read it. Accounts without a renewal date keep whatever was typed.
+ * (e.g. "renewal within 90 days") read it. Accounts without a renewal date keep whatever was typed;
+ * accounts with one cannot be typed over (see renewalDrivenDate).
  * Returns the ids of accounts whose value changed: the caller rescores them.
  */
+/** The company's Days to Renewal metric (the one the countdown fills in), if it has one. */
+function countdownMetric(tenantId: number) {
+  return (db().prepare("SELECT id, name, format FROM metrics WHERE tenant_id = ? ORDER BY sort_order, id").all(tenantId) as { id: number; name: string; format: string }[])
+    .find(isDaysToRenewal);
+}
+
+/**
+ * Days to Renewal has ONE source per account: while the account has a Renewal Date the value is
+ * always the countdown and cannot be typed over (a typed value used to be accepted, logged, and
+ * silently replaced a moment later). Returns that Renewal Date when `metricId` is the countdown
+ * metric and the account has one; null when a typed value is allowed (no Renewal Date).
+ */
+export function renewalDrivenDate(tenantId: number, accountId: number, metricId: number): string | null {
+  if (countdownMetric(tenantId)?.id !== metricId) return null;
+  const a = db().prepare("SELECT renewal_date FROM accounts WHERE id = ? AND tenant_id = ?").get(accountId, tenantId) as { renewal_date: string | null } | undefined;
+  return a?.renewal_date && daysUntil(a.renewal_date) != null ? a.renewal_date : null;
+}
+
 export function syncRenewalCountdown(tenantId: number, accountIds?: number[], now = new Date()): number[] {
-  const metric = (db().prepare("SELECT id, name, format FROM metrics WHERE tenant_id = ?").all(tenantId) as { id: number; name: string; format: string }[])
-    .find((m) => m.format === "number" && DAYS_TO_RENEWAL_RE.test(m.name));
+  const metric = countdownMetric(tenantId);
   if (!metric) return [];
   const rows = db().prepare(
     `SELECT a.id, a.renewal_date, v.value_num FROM accounts a

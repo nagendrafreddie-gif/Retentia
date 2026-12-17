@@ -3,7 +3,7 @@ import { useState } from "react";
 import { ActionForm, Submit } from "./forms";
 import { MetricInput, type MetricLite } from "./metric-input";
 import { saveAccountAction } from "@/app/actions/accounts";
-import { DAYS_TO_RENEWAL_RE, daysUntil } from "@/lib/renewal";
+import { daysUntil, isDaysToRenewal, renewalCountdownText } from "@/lib/renewal";
 import { CHILD_DIMENSIONS, SEGMENT_SUGGESTIONS } from "@/lib/hierarchy-shared";
 import { COUNTRIES } from "@/lib/countries";
 
@@ -21,11 +21,11 @@ export function AccountModal({
   buttonLabel: string; buttonClass?: string;
 }) {
   const [open, setOpen] = useState(false);
-  const daysMetric = metrics.find((m) => DAYS_TO_RENEWAL_RE.test(m.name) && (m.format === "number" || m.format === "percent" || m.format === "currency"));
+  const daysMetric = metrics.find(isDaysToRenewal);
   const [renewal, setRenewal] = useState(account?.renewal_date ?? "");
+  // typed Days to Renewal, used only while there is no Renewal Date (with one, the value is the countdown)
   const [days, setDays] = useState(daysMetric ? values[daysMetric.id] ?? "" : "");
-  const suggested = daysUntil(renewal);
-  const autoFilled = suggested != null && days === String(suggested);
+  const countdown = daysUntil(renewal);
 
   // ---- customer hierarchy + CSM inheritance ----
   const kids = account?.child_count ?? 0;
@@ -57,12 +57,6 @@ export function AccountModal({
     else setInherited(false);
   }
 
-  function onRenewalChange(v: string) {
-    setRenewal(v);
-    const d = daysUntil(v);
-    // Leaders/admins picking a renewal date get Days to Renewal filled in; they can still overwrite it.
-    if (d != null && daysMetric?.editable) setDays(String(d));
-  }
 
   return (
     <>
@@ -138,8 +132,8 @@ export function AccountModal({
                         {bus.map((o) => <option key={o.id} value={o.id}>{o.label ?? o.name}</option>)}
                       </select></div>
                     <div><label className="label" htmlFor="renewal_date">Renewal date</label>
-                      <input id="renewal_date" name="renewal_date" type="date" value={renewal} onChange={(e) => onRenewalChange(e.target.value)} className="input" />
-                      {daysMetric && suggested != null && <p className="mt-1 text-xs text-slate-500">{suggested >= 0 ? `${suggested} day(s) from today` : `${-suggested} day(s) ago`}</p>}
+                      <input id="renewal_date" name="renewal_date" type="date" value={renewal} onChange={(e) => setRenewal(e.target.value)} className="input" />
+                      {countdown != null && <p className={`mt-1 text-xs ${countdown < 0 ? "text-red-600" : "text-slate-500"}`}>Renewal {renewalCountdownText(countdown)}{daysMetric ? ` · ${daysMetric.name} follows this date` : ""}</p>}
                     </div>
                   </div>
                 </>
@@ -150,21 +144,27 @@ export function AccountModal({
                   <div className="grid grid-cols-2 gap-3">
                     {metrics.map((m) => (
                       <div key={m.id}>
-                        <label className="label" htmlFor={`metric_${m.id}`}>{m.name}{!m.editable && " (import / admin only)"}</label>
-                        {m.id === daysMetric?.id ? (
+                        <label className="label" htmlFor={`metric_${m.id}`}>{m.name}{m.id === daysMetric?.id && countdown != null ? " (automatic)" : !m.editable && " (import / admin only)"}</label>
+                        {m.id === daysMetric?.id && countdown != null ? (
+                          // counted from the Renewal Date: shown, never submitted, so it cannot be typed over
+                          <>
+                            <div id={`metric_${m.id}`} role="status" aria-live="polite"
+                              className={`input flex items-center justify-between bg-slate-50 ${countdown < 0 ? "text-red-700" : "text-slate-700"}`}>
+                              <span className="font-medium tabular-nums">{countdown}</span>
+                              <span className="text-xs text-indigo-600">⟳ from Renewal Date</span>
+                            </div>
+                            <p className="mt-1 text-xs text-slate-500">
+                              {countdown < 0 ? `Renewal date ${renewalCountdownText(countdown)}. ` : "Counts down by itself every day. "}
+                              {canManage ? "Change the Renewal Date above to change it." : "Ask an admin or manager to change the Renewal Date."}
+                            </p>
+                          </>
+                        ) : m.id === daysMetric?.id ? (
                           <>
                             <input
-                              id={`metric_${m.id}`} name={`metric_${m.id}`} type="number" step="any" className="input"
+                              id={`metric_${m.id}`} name={`metric_${m.id}`} type="number" step="1" className="input"
                               value={days} onChange={(e) => setDays(e.target.value)} disabled={!m.editable}
                             />
-                            {autoFilled ? (
-                              <p className="mt-1 text-xs text-indigo-600">Auto-calculated from Renewal Date · you can override it</p>
-                            ) : suggested != null && m.editable ? (
-                              <p className="mt-1 text-xs text-slate-500">
-                                Renewal Date suggests {suggested}.{" "}
-                                <button type="button" className="link" onClick={() => setDays(String(suggested))}>Use {suggested}</button>
-                              </p>
-                            ) : null}
+                            {m.editable && <p className="mt-1 text-xs text-slate-500">No Renewal Date yet, so this number stays as typed.{canManage ? " Set a Renewal Date above and it will count down by itself." : ""}</p>}
                           </>
                         ) : (
                           <MetricInput m={m} name={`metric_${m.id}`} defaultValue={values[m.id] ?? ""} />
