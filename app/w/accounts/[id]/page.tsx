@@ -15,7 +15,7 @@ import { AuditTable, type AuditRow } from "@/components/audit-table";
 import { ConfirmSubmit } from "@/components/forms";
 import { deleteAccountAction } from "@/app/actions/accounts";
 import type { Explain } from "@/lib/types";
-import { ruleCategories } from "@/lib/scoring";
+import { ruleCategories, trendSummary } from "@/lib/scoring";
 import { CATEGORY_LABEL, METRIC_CATEGORIES, type MetricCategory } from "@/lib/categories";
 import { scopedAlerts } from "@/lib/alerts";
 import { AlertsTable } from "@/components/alerts-table";
@@ -140,6 +140,16 @@ export default async function AccountDetail({ params, searchParams }: { params: 
                     {(recOf.get(f.ruleId) ?? f.recommendation) && <div className="mt-0.5 text-xs text-indigo-700"><span className="font-semibold">Recommended action:</span> {recOf.get(f.ruleId) ?? f.recommendation}</div>}
                   </div>
                   <span className={f.points < 0 ? "text-rose-600" : f.points > 0 ? "text-emerald-600" : ""}>{f.points > 0 ? "+" : ""}{f.points}</span>
+                </div>
+              ))}
+              {(ex.trend ?? []).map((tr) => (
+                <div key={`t${tr.ruleId}`} className="flex items-start justify-between gap-4 border-b border-slate-100 bg-rose-50/40 py-1.5" data-trend-alert={tr.ruleId}>
+                  <div className="font-sans">
+                    <div className="font-medium">Trend alert: {tr.name} {tr.flag !== "none" && <Pill tone={tr.flag === "red" ? "rose" : "amber"}>{flagLabel(tr.flag)}</Pill>}</div>
+                    <div className="text-xs text-slate-500">{trendSummary(tr)}</div>
+                    {(recOf.get(tr.ruleId) ?? tr.recommendation) && <div className="mt-0.5 text-xs text-indigo-700"><span className="font-semibold">Recommended action:</span> {recOf.get(tr.ruleId) ?? tr.recommendation}</div>}
+                  </div>
+                  <span className="text-slate-400" title="Score-drop rules give no points">0</span>
                 </div>
               ))}
               <div className="flex justify-between py-1.5 font-semibold"><span>Final score{ex.rawScore !== ex.score ? ` (clamped from ${ex.rawScore})` : ""}</span><span>{ex.score}</span></div>

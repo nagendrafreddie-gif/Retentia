@@ -54,4 +54,10 @@ export function applyStarterConfig(tenantId: number) {
   const insR = db().prepare("INSERT INTO rules (tenant_id, name, condition_json, points, flag, sort_order, recommendation, raise_alert) VALUES (?,?,?,?,?,?,?,?)");
   // rules that flag Amber/Red raise alerts
   STARTER_RULES.forEach((r, i) => insR.run(tenantId, r.name, JSON.stringify(r.cond(id)), r.points, r.flag, i, r.recommendation, r.flag !== "none" ? 1 : 0));
+  // trend alert: no points, no condition; fires when the health score falls 20+ points within 7 days
+  db().prepare(
+    `INSERT INTO rules (tenant_id, name, condition_json, points, flag, sort_order, recommendation, raise_alert, kind, drop_points, lookback_days)
+     VALUES (?, ?, ?, 0, 'red', ?, ?, 1, 'score_drop', 20, 7)`
+  ).run(tenantId, "Sharp health drop: 20+ points in 7 days", JSON.stringify({ type: "group", op: "AND", children: [] }), STARTER_RULES.length,
+    "Investigate adoption and support issues; schedule a recovery call within 48 hours.");
 }

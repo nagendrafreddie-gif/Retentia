@@ -17,7 +17,10 @@ export default async function RulesPage() {
   const rules = db().prepare("SELECT * FROM rules WHERE tenant_id = ? ORDER BY sort_order, id").all(ctx.tenant.id) as Rule[];
   const hits = new Map<number, number>();
   (db().prepare("SELECT explain_json FROM accounts WHERE tenant_id = ? AND explain_json IS NOT NULL").all(ctx.tenant.id) as { explain_json: string }[])
-    .forEach((a) => (JSON.parse(a.explain_json) as Explain).fired.forEach((f) => hits.set(f.ruleId, (hits.get(f.ruleId) ?? 0) + 1)));
+    .forEach((a) => {
+      const ex = JSON.parse(a.explain_json) as Explain;
+      [...ex.fired, ...(ex.trend ?? [])].forEach((f) => hits.set(f.ruleId, (hits.get(f.ruleId) ?? 0) + 1));
+    });
   const t = ctx.tenant;
   return (
     <div className="max-w-6xl space-y-6">
@@ -38,7 +41,8 @@ export default async function RulesPage() {
           try { cond = JSON.parse(r.condition_json); } catch { cond = { type: "group", op: "AND", children: [] }; }
           return (
             <RuleRow key={r.id} metrics={rb} hits={hits.get(r.id) ?? 0} text={describeNode(cond, mm)}
-              rule={{ id: r.id, name: r.name, points: r.points, flag: r.flag, active: !!r.active, condition: cond, recommendation: r.recommendation ?? "", raise_alert: !!r.raise_alert }} />
+              rule={{ id: r.id, name: r.name, points: r.points, flag: r.flag, active: !!r.active, condition: cond, recommendation: r.recommendation ?? "", raise_alert: !!r.raise_alert,
+                kind: r.kind ?? "metric", drop_points: r.drop_points, lookback_days: r.lookback_days }} />
           );
         })}
       </div>

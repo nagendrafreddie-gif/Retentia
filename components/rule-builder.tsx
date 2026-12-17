@@ -87,32 +87,54 @@ function GroupEditor({ g, metrics, onChange, onRemove, depth }: { g: Group; metr
   );
 }
 
+export interface RuleEditorRule {
+  id: number; name: string; points: number; flag: "none" | "yellow" | "red"; active: boolean; condition: ConditionNode;
+  recommendation?: string; raise_alert?: boolean; kind?: "metric" | "score_drop"; drop_points?: number | null; lookback_days?: number | null;
+}
+
 export function RuleEditor({
   metrics, rule, onDone,
 }: {
   metrics: RBMetric[];
-  rule?: { id: number; name: string; points: number; flag: "none" | "yellow" | "red"; active: boolean; condition: ConditionNode; recommendation?: string; raise_alert?: boolean };
+  rule?: RuleEditorRule;
   onDone?: () => void;
 }) {
   const router = useRouter();
+  const [kind, setKind] = useState<"metric" | "score_drop">(rule?.kind ?? "metric");
   const [name, setName] = useState(rule?.name ?? "");
   const [points, setPoints] = useState(String(rule?.points ?? -10));
   const [flag, setFlag] = useState(rule?.flag ?? "none");
   const [active, setActive] = useState(rule?.active ?? true);
   const [recommendation, setRecommendation] = useState(rule?.recommendation ?? "");
   const [raiseAlert, setRaiseAlert] = useState(rule?.raise_alert ?? (rule ? rule.flag !== "none" : false));
-  const root: Group = rule?.condition.type === "group" ? rule.condition : rule ? { type: "group", op: "AND", children: [rule.condition] } : { type: "group", op: "AND", children: [defaultCond(metrics)] };
+  const [dropPoints, setDropPoints] = useState(String(rule?.drop_points ?? 20));
+  const [lookback, setLookback] = useState(String(rule?.lookback_days ?? 7));
+  const emptyRoot = (): Group => ({ type: "group", op: "AND", children: [defaultCond(metrics)] });
+  const root: Group = rule?.condition.type === "group" && rule.condition.children.length ? rule.condition
+    : rule && rule.condition.type === "cond" ? { type: "group", op: "AND", children: [rule.condition] } : emptyRoot();
   const [cond, setCond] = useState<Group>(root);
   const [msg, setMsg] = useState<{ ok?: string; error?: string } | null>(null);
   const [pending, start] = useTransition();
+  const drop = kind === "score_drop";
 
-  if (metrics.length === 0) return <p className="muted">Define metrics in the Metric Registry first.</p>;
+  if (metrics.length === 0 && !drop) return <p className="muted">Define metrics in the Metric Registry first.</p>;
 
+  const flagName = flag === "red" ? "Red" : "Amber";
   return (
     <div className="space-y-3">
+      <div className="flex flex-wrap items-center gap-2" role="radiogroup" aria-label="Rule type">
+        <span className="text-xs text-slate-500">Rule type</span>
+        <div className="inline-flex overflow-hidden rounded-md border border-slate-300">
+          {([["metric", "Metric rule"], ["score_drop", "Score drop (trend alert)"]] as const).map(([k, l]) => (
+            <button key={k} type="button" role="radio" aria-checked={kind === k} onClick={() => setKind(k)}
+              className={`px-3 py-1 text-xs font-semibold ${kind === k ? "bg-indigo-600 text-white" : "bg-white text-slate-600"}`}>{l}</button>
+          ))}
+        </div>
+        <span className="text-xs text-slate-400">{drop ? "Watches the health score itself; gives no points." : "Adds or deducts points when metric values match."}</span>
+      </div>
       <div className="grid gap-3 md:grid-cols-6">
-        <div className="md:col-span-3"><label className="label">Rule name</label><input className="input" required value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Renewal at risk" /></div>
-        <div><label className="label">Points (− deduct / + add)</label><input type="number" className="input" required value={points} onChange={(e) => setPoints(e.target.value)} /></div>
+        <div className="md:col-span-3"><label className="label">Rule name</label><input className="input" required value={name} onChange={(e) => setName(e.target.value)} placeholder={drop ? "e.g. Sharp health drop" : "e.g. Renewal at risk"} /></div>
+        {!drop && <div><label className="label">Points (− deduct / + add)</label><input type="number" className="input" required value={points} onChange={(e) => setPoints(e.target.value)} /></div>}
         <div><label className="label">Flag</label>
           <select className="input" value={flag} onChange={(e) => {
             const f = e.target.value as typeof flag;
@@ -121,25 +143,36 @@ export function RuleEditor({
           }}><option value="none">No flag</option><option value="yellow">Flag Amber</option><option value="red">Flag Red</option></select></div>
         <div className="flex items-end pb-2"><label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={active} onChange={(e) => setActive(e.target.checked)} /> Active</label></div>
       </div>
-      <GroupEditor g={cond} metrics={metrics} onChange={setCond} depth={0} />
+      {drop ? (
+        <div className="flex flex-wrap items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 p-3 text-sm">
+          <span>Alert when health drops by at least</span>
+          <input type="number" min={1} max={100} step={1} aria-label="Points dropped" className="input w-20" value={dropPoints} onChange={(e) => setDropPoints(e.target.value)} />
+          <span>points within</span>
+          <input type="number" min={1} max={365} step={1} aria-label="Days" className="input w-20" value={lookback} onChange={(e) => setLookback(e.target.value)} />
+          <span>days</span>
+          <span className="w-full text-xs text-slate-500">Compared with the highest score the account had in that period. The flag (if any) sets the status while the drop lasts; no points are added or deducted.</span>
+        </div>
+      ) : <GroupEditor g={cond} metrics={metrics} onChange={setCond} depth={0} />}
       <div>
         <label className="label">Recommended action <span className="font-normal text-slate-400">(optional, shown to the account owner when the rule fires)</span></label>
         <textarea className="input" rows={2} maxLength={500} value={recommendation} onChange={(e) => setRecommendation(e.target.value)}
-          placeholder="e.g. Schedule a recovery call with the executive sponsor within 7 days." />
+          placeholder={drop ? "e.g. Investigate adoption and support issues; schedule a recovery call within 48 hours." : "e.g. Schedule a recovery call with the executive sponsor within 7 days."} />
       </div>
-      <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={raiseAlert} onChange={(e) => setRaiseAlert(e.target.checked)} /> Raise an alert when this rule fires
-        <span className="text-xs text-slate-400">(someone must acknowledge and resolve it; it closes by itself when the rule stops firing)</span></label>
+      <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={drop || raiseAlert} disabled={drop} onChange={(e) => setRaiseAlert(e.target.checked)} /> Raise an alert when this rule fires
+        <span className="text-xs text-slate-400">{drop ? "(always on for score drops)" : "(someone must acknowledge and resolve it; it closes by itself when the rule stops firing)"}</span></label>
       <div className="flex items-center gap-3">
         <button type="button" className="btn-primary" disabled={pending} onClick={() => start(async () => {
-          const r = await saveRuleAction(rule?.id ?? null, { name, points: Number(points), flag, active, condition: cond, recommendation, raise_alert: raiseAlert });
+          const r = await saveRuleAction(rule?.id ?? null, drop
+            ? { kind, name, points: 0, flag, active, condition: { type: "group", op: "AND", children: [] }, recommendation, raise_alert: true, drop_points: Number(dropPoints), lookback_days: Number(lookback) }
+            : { kind, name, points: Number(points), flag, active, condition: cond, recommendation, raise_alert: raiseAlert });
           setMsg(r);
           if (r?.ok) {
             router.refresh();
-            if (!rule) { setName(""); setPoints("-10"); setFlag("none"); setRecommendation(""); setRaiseAlert(false); setCond({ type: "group", op: "AND", children: [defaultCond(metrics)] }); }
+            if (!rule) { setName(""); setPoints("-10"); setFlag("none"); setRecommendation(""); setRaiseAlert(false); setCond(emptyRoot()); setKind("metric"); }
             onDone?.();
           }
         })}>{pending ? "Saving…" : rule ? "Save rule" : "Add rule"}</button>
-        <span className="text-xs text-slate-500">→ {Number(points) > 0 ? "+" : ""}{points || 0} points{flag !== "none" ? ` & Flag ${flag[0].toUpperCase() + flag.slice(1)}` : ""}</span>
+        <span className="text-xs text-slate-500">→ {drop ? `alert when health falls ${dropPoints || "?"}+ points in ${lookback || "?"} days` : `${Number(points) > 0 ? "+" : ""}${points || 0} points`}{flag !== "none" ? ` & Flag ${flagName}` : ""}</span>
         {msg?.error && <span className="text-sm text-rose-600">{msg.error}</span>}
         {msg?.ok && <span className="text-sm text-emerald-700">{msg.ok}</span>}
       </div>

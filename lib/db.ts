@@ -18,7 +18,7 @@ export const DEFAULT_SUPERADMIN_EMAIL = "superadmin@platform.io";
 export const PUBLISHED_PASSWORDS = ["ChangeMe@2026", "Demo@2026"];
 
 /** bump when migrate() gains steps, so a hot-reloaded dev server re-runs it on its cached handle */
-const MIGRATION_VERSION = 10;
+const MIGRATION_VERSION = 11;
 
 type G = typeof globalThis & { __retentiaDb?: Database.Database; __retentiaMigratedV?: number };
 
@@ -138,6 +138,10 @@ function migrate(db: Database.Database) {
       db.exec("UPDATE rules SET raise_alert = 1 WHERE flag != 'none'");
     })();
   }
+  // score-drop rules (2026-12-17): every existing rule is a metric rule
+  addColumns(db, "rules", {
+    kind: "TEXT NOT NULL DEFAULT 'metric' CHECK (kind IN ('metric','score_drop'))", drop_points: "INTEGER", lookback_days: "INTEGER",
+  });
   db.exec(`CREATE TABLE IF NOT EXISTS alerts (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   tenant_id INTEGER NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,

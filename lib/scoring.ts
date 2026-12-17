@@ -4,19 +4,22 @@ import { describeNode, evalNode, type StoredValue } from "./metric-utils";
 import { ruleCategory } from "./categories";
 import { syncAlerts, type AlertTrigger } from "./alerts";
 import { todayIn } from "./dates";
-import type { ConditionNode, Explain, FiredRule, Metric, Rule, Status, Tenant } from "./types";
+import type { ConditionNode, Explain, FiredRule, Metric, Rule, Status, Tenant, TrendAlert } from "./types";
 
 const RANK: Record<Status, number> = { green: 0, yellow: 1, red: 2 };
 const worst = (a: Status, b: Status | null): Status => (b && RANK[b] > RANK[a] ? b : a);
 
-interface Ctx { tenant: Tenant; metrics: Map<number, Metric>; rules: { rule: Rule; cond: ConditionNode }[] }
+interface Ctx { tenant: Tenant; metrics: Map<number, Metric>; rules: { rule: Rule; cond: ConditionNode }[]; dropRules: Rule[] }
 
 function loadCtx(tenantId: number): Ctx {
   const tenant = db().prepare("SELECT * FROM tenants WHERE id = ?").get(tenantId) as Tenant;
   const metrics = new Map(
     (db().prepare("SELECT * FROM metrics WHERE tenant_id = ?").all(tenantId) as Metric[]).map((m) => [m.id, m])
   );
-  const rules = (db().prepare("SELECT * FROM rules WHERE tenant_id = ? AND active = 1 ORDER BY sort_order, id").all(tenantId) as Rule[])
+  const all = db().prepare("SELECT * FROM rules WHERE tenant_id = ? AND active = 1 ORDER BY sort_order, id").all(tenantId) as Rule[];
+  // score-drop rules have no metric condition: they never take part in condition evaluation or points
+  const dropRules = all.filter((r) => r.kind === "score_drop" && (r.drop_points ?? 0) > 0 && (r.lookback_days ?? 0) > 0);
+  const rules = all.filter((r) => r.kind !== "score_drop")
     .map((rule) => {
       try {
         return { rule, cond: JSON.parse(rule.condition_json) as ConditionNode };
@@ -25,7 +28,7 @@ function loadCtx(tenantId: number): Ctx {
       }
     })
     .filter((x): x is { rule: Rule; cond: ConditionNode } => !!x);
-  return { tenant, metrics, rules };
+  return { tenant, metrics, rules, dropRules };
 }
 
 export function computeExplain(c: Ctx, values: Map<number, StoredValue>): Explain {
@@ -65,11 +68,44 @@ function alertTriggers(c: Ctx, e: Explain): AlertTrigger[] {
   }));
 }
 
+const sqlTs = (d: Date) => d.toISOString().replace("T", " ").slice(0, 19);
+
+/**
+ * Score-drop rules met by the new score: the highest score the account held at any time in the last N days
+ * (the score in effect when the window started, or any recorded since) minus the new score >= X points.
+ */
+function scoreDrops(c: Ctx, accountId: number, newScore: number, now = new Date()): TrendAlert[] {
+  const out: TrendAlert[] = [];
+  for (const r of c.dropRules) {
+    const start = sqlTs(new Date(now.getTime() - r.lookback_days! * 864e5));
+    const before = db().prepare("SELECT score FROM score_history WHERE account_id = ? AND recorded_at <= ? ORDER BY recorded_at DESC, id DESC LIMIT 1").get(accountId, start) as { score: number } | undefined;
+    const within = db().prepare("SELECT MAX(score) m FROM score_history WHERE account_id = ? AND recorded_at > ?").get(accountId, start) as { m: number | null };
+    const peaks = [before?.score, within.m].filter((x): x is number => x != null);
+    if (!peaks.length) continue;
+    const from = Math.max(...peaks);
+    const drop = Math.round((from - newScore) * 10) / 10;
+    if (drop >= r.drop_points!) out.push({ ruleId: r.id, name: r.name, flag: r.flag, drop, from, to: newScore, days: r.lookback_days!, recommendation: r.recommendation ?? "" });
+  }
+  return out;
+}
+
+export const trendSummary = (t: TrendAlert) => `Health dropped ${t.drop} points in ${t.days} day${t.days === 1 ? "" : "s"} (${t.from} → ${t.to})`;
+
 function persist(c: Ctx, tenantId: number, accountId: number, e: Explain) {
   // one transaction (a savepoint when called inside a slice): the score and its alerts change together
   db().transaction(() => {
+    // trend alerts are judged on the new score against the history before it is written
+    const trend = c.dropRules.length ? scoreDrops(c, accountId, e.score) : [];
+    if (trend.length) {
+      e.trend = trend;
+      for (const t of trend) if (t.flag !== "none") { e.flagStatus = worst(e.flagStatus ?? "green", t.flag); e.status = worst(e.status, t.flag); }
+    }
     writeScore(tenantId, accountId, e);
-    syncAlerts(tenantId, accountId, alertTriggers(c, e), new Set(e.fired.map((f) => f.ruleId)));
+    const triggers = [...alertTriggers(c, e), ...trend.map((t) => ({
+      ruleId: t.ruleId, ruleName: t.name, kind: "score_drop" as const, severity: t.flag === "none" ? "info" as const : t.flag,
+      summary: trendSummary(t), recommendation: t.recommendation ?? "", category: null,
+    }))];
+    syncAlerts(tenantId, accountId, triggers, new Set([...e.fired.map((f) => f.ruleId), ...trend.map((t) => t.ruleId)]));
   })();
 }
 
@@ -162,7 +198,7 @@ export const rescoreMessage = (r: { count: number; background: boolean }) =>
  * Bump when explanations or alerts gain something that existing accounts should get without waiting for an
  * edit (2026-12-17: recommendations, categories, alerts).
  */
-export const SCORING_VERSION = "2026-12-17.alerts";
+export const SCORING_VERSION = "2026-12-17.score-drop";
 
 /**
  * Once per India calendar day per company (on its first request of the day), and at once after a

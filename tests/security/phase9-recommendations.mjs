@@ -8,7 +8,7 @@ export async function phase9(base, dbPath) {
   const t = new Suite("phase9-recommendations");
   const A = "Recommended action";
   const C = await newCompany(base, dbPath, "Recs Testing Co", "recs.demo");
-  const starters = q(dbPath, "SELECT name, recommendation FROM rules WHERE tenant_id = ?", C.tenantId);
+  const starters = q(dbPath, "SELECT name, recommendation FROM rules WHERE tenant_id = ? AND kind = 'metric'", C.tenantId);
   t.check(A, "a new company's 6 starter rules each come with a recommended action", starters.length === 6 && starters.every((r) => r.recommendation.length > 20), JSON.stringify(starters.map((r) => r.recommendation.slice(0, 30))));
 
   // Low adoption (-20, Amber) fires for adoption 30

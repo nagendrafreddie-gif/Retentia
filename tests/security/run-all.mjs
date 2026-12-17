@@ -1,6 +1,6 @@
 // One command for the whole pack:
 //   node run-all.mjs            -> phases 1-4, 6 (security fix proofs), 7 (observation fixes), 8 (renewal countdown)
-//                                  and 9-12 (recommendations, categories, alerts, score drops), about 3-4 minutes
+//                                  and 9-13 (recommendations, categories, alerts, score drops, their migration), about 4-5 minutes
 //   node run-all.mjs 1 2        -> only those phases
 //   node run-all.mjs scale      -> phase 5 load test (about 4 minutes, separate database)
 // Uses the existing production build in ../retentia/.next and a throw-away database in %TEMP%.
@@ -13,7 +13,7 @@ const args = process.argv.slice(2);
 if (args.includes("scale")) {
   await import("./phase5-scale.mjs");
 } else {
-  const want = args.length ? args.map(Number) : [1, 2, 3, 4, 6, 7, 8, 9, 10, 11];
+  const want = args.length ? args.map(Number) : [1, 2, 3, 4, 6, 7, 8, 9, 10, 11, 12, 13];
   const dbPath = freshDbPath("isolation");
   const port = Number(process.env.TEST_PORT || 3410);
   const srv = await startServer(dbPath, port, { SUPERADMIN_PASSWORD: PW, RETENTIA_RETENTION_INTERVAL_MS: "10000" });
@@ -34,6 +34,8 @@ if (args.includes("scale")) {
       9: async () => (await import("./phase9-recommendations.mjs")).phase9(srv.base, dbPath, S),
       10: async () => (await import("./phase10-categories.mjs")).phase10(srv.base, dbPath, S),
       11: async () => (await import("./phase11-alerts.mjs")).phase11(srv.base, dbPath, S),
+      12: async () => (await import("./phase12-score-drop.mjs")).phase12(srv.base, dbPath, S),
+      13: async () => (await import("./phase13-migration.mjs")).phase13(),
     };
     for (const p of want) failed += await phases[p]();
   } finally {

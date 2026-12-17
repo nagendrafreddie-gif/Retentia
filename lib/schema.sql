@@ -178,7 +178,11 @@ CREATE TABLE IF NOT EXISTS rules (
   -- recommended action shown when the rule fires (older databases get it via additive migration in lib/db.ts)
   recommendation TEXT NOT NULL DEFAULT '',
   -- 1 = open an alert when the rule fires (older databases: set where the rule has a flag)
-  raise_alert INTEGER NOT NULL DEFAULT 0
+  raise_alert INTEGER NOT NULL DEFAULT 0,
+  -- 'metric' = condition on metric values; 'score_drop' = alert when the score falls drop_points within lookback_days
+  kind TEXT NOT NULL DEFAULT 'metric' CHECK (kind IN ('metric','score_drop')),
+  drop_points INTEGER,
+  lookback_days INTEGER
 );
 
 CREATE TABLE IF NOT EXISTS score_history (

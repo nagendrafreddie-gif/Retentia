@@ -51,6 +51,15 @@ export interface Rule {
   recommendation: string;
   /** 1 = an alert is opened while this rule fires */
   raise_alert: number;
+  /** metric = condition on metric values (adds points); score_drop = trend alert, no points, no condition */
+  kind: "metric" | "score_drop";
+  /** score_drop only: alert when the health score falls by at least drop_points within lookback_days */
+  drop_points: number | null; lookback_days: number | null;
+}
+
+/** A score-drop rule that is met: the score fell by `drop` points within `days` days (from the highest score then). */
+export interface TrendAlert {
+  ruleId: number; name: string; flag: "none" | "yellow" | "red"; drop: number; from: number; to: number; days: number; recommendation?: string;
 }
 
 export interface FiredRule {
@@ -63,6 +72,8 @@ export interface FiredRule {
 export interface Explain {
   base: number; fired: FiredRule[]; rawScore: number; score: number;
   thresholdStatus: Status; flagStatus: Status | null; status: Status; computedAt: string;
+  /** score-drop rules that are met (no points; their flag can worsen the status like any rule flag) */
+  trend?: TrendAlert[];
 }
 
 export type ActionResult = { ok?: string; error?: string } | null;

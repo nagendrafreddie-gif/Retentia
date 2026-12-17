@@ -122,36 +122,50 @@ function validateNode(node: ConditionNode, metrics: Map<number, Metric>, depth =
   } else if (!["Yes", "No"].includes(node.value)) throw new Error(`Choose Yes or No for ${m.name}.`);
 }
 
-export async function saveRuleAction(ruleId: number | null, payload: { name: string; points: number; flag: string; active: boolean; condition: ConditionNode; recommendation?: string; raise_alert?: boolean }): Promise<ActionResult> {
+export async function saveRuleAction(ruleId: number | null, payload: { name: string; points: number; flag: string; active: boolean; condition: ConditionNode; recommendation?: string; raise_alert?: boolean;
+  /** "score_drop": alert when health falls by drop_points (1-100) within lookback_days (1-365); no points, no condition */
+  kind?: "metric" | "score_drop"; drop_points?: number; lookback_days?: number;
+}): Promise<ActionResult> {
   const ctx = await requireTenantAdmin();
   const t = ctx.tenant.id;
   const metrics = new Map((db().prepare("SELECT * FROM metrics WHERE tenant_id = ?").all(t) as Metric[]).map((m) => [m.id, m]));
+  const drop = payload.kind === "score_drop";
+  if (payload.kind != null && payload.kind !== "metric" && !drop) return { error: "Invalid rule type." };
   try {
     if (!payload.name?.trim()) throw new Error("Rule name is required.");
     { const e = lengthError("Rule name", payload.name.trim()); if (e) throw new Error(e + "."); }
-    if (JSON.stringify(payload.condition ?? null).length > 20000) throw new Error("This rule has too many conditions.");
-    if (!Number.isFinite(payload.points) || Math.abs(payload.points) > 1000) throw new Error("Points must be a number.");
     if (!["none", "yellow", "red"].includes(payload.flag)) throw new Error("Invalid flag.");
-    validateNode(payload.condition, metrics);
+    if (drop) {
+      const x = Number(payload.drop_points), n = Number(payload.lookback_days);
+      if (!Number.isInteger(x) || x < 1 || x > 100) throw new Error("The drop must be a whole number of points from 1 to 100.");
+      if (!Number.isInteger(n) || n < 1 || n > 365) throw new Error("The period must be a whole number of days from 1 to 365.");
+    } else {
+      if (JSON.stringify(payload.condition ?? null).length > 20000) throw new Error("This rule has too many conditions.");
+      if (!Number.isFinite(payload.points) || Math.abs(payload.points) > 1000) throw new Error("Points must be a number.");
+      validateNode(payload.condition, metrics);
+    }
   } catch (e) {
     return { error: (e as Error).message };
   }
   const recommendation = String(payload.recommendation ?? "").trim();
   { const e = lengthError("Recommended action", recommendation, TEXT_LIMITS.recommendation) ?? formulaError("Recommended action", recommendation); if (e) return { error: e.replace(/\.?$/, ".") }; }
-  const json = JSON.stringify(payload.condition);
-  const points = Math.round(payload.points);
+  // a score-drop rule has no condition and gives no points; it always raises an alert
+  const json = drop ? JSON.stringify({ type: "group", op: "AND", children: [] }) : JSON.stringify(payload.condition);
+  const points = drop ? 0 : Math.round(payload.points);
+  const kind = drop ? "score_drop" : "metric";
+  const dropPoints = drop ? Number(payload.drop_points) : null, lookback = drop ? Number(payload.lookback_days) : null;
   // not given (older callers): rules that flag Amber/Red raise alerts
-  const raise = (payload.raise_alert ?? payload.flag !== "none") ? 1 : 0;
+  const raise = drop || (payload.raise_alert ?? payload.flag !== "none") ? 1 : 0;
   if (ruleId) {
-    const r = db().prepare("UPDATE rules SET name=?, condition_json=?, points=?, flag=?, active=?, recommendation=?, raise_alert=? WHERE id = ? AND tenant_id = ?")
-      .run(payload.name.trim(), json, points, payload.flag, payload.active ? 1 : 0, recommendation, raise, ruleId, t);
+    const r = db().prepare("UPDATE rules SET name=?, condition_json=?, points=?, flag=?, active=?, recommendation=?, raise_alert=?, kind=?, drop_points=?, lookback_days=? WHERE id = ? AND tenant_id = ?")
+      .run(payload.name.trim(), json, points, payload.flag, payload.active ? 1 : 0, recommendation, raise, kind, dropPoints, lookback, ruleId, t);
     if (!r.changes) return { error: "Rule not found." };
   } else {
     const order = (db().prepare("SELECT COALESCE(MAX(sort_order), -1) + 1 n FROM rules WHERE tenant_id = ?").get(t) as { n: number }).n;
-    ruleId = Number(db().prepare("INSERT INTO rules (tenant_id, name, condition_json, points, flag, active, sort_order, recommendation, raise_alert) VALUES (?,?,?,?,?,?,?,?,?)")
-      .run(t, payload.name.trim(), json, points, payload.flag, payload.active ? 1 : 0, order, recommendation, raise).lastInsertRowid);
+    ruleId = Number(db().prepare("INSERT INTO rules (tenant_id, name, condition_json, points, flag, active, sort_order, recommendation, raise_alert, kind, drop_points, lookback_days) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)")
+      .run(t, payload.name.trim(), json, points, payload.flag, payload.active ? 1 : 0, order, recommendation, raise, kind, dropPoints, lookback).lastInsertRowid);
   }
-  audit(ctx, "company", "rule.save", { rule: payload.name, points, flag: payload.flag, active: payload.active, recommendation, raise_alert: !!raise });
+  audit(ctx, "company", "rule.save", { rule: payload.name, kind, ...(drop ? { drop_points: dropPoints, lookback_days: lookback } : { points }), flag: payload.flag, active: payload.active, recommendation, raise_alert: !!raise });
   const rs = await rescoreTenant(t);
   revalidatePath("/w", "layout");
   return { ok: rs.background ? `Rule saved. ${rescoreMessage(rs)}` : `Rule saved. ${rs.count} account score(s) recalculated.` };

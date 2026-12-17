@@ -23,7 +23,7 @@ export function expectedScore(tenant, rules, metrics, values) {
   };
   const rank = { green: 0, yellow: 1, red: 2 };
   let sum = 0, flag = null; const fired = [];
-  for (const r of rules) { if (!r.active) continue; const c = JSON.parse(r.condition_json); if (ev(c)) { fired.push(r.id); sum += r.points; if (r.flag !== "none" && (!flag || rank[r.flag] > rank[flag])) flag = r.flag; } }
+  for (const r of rules) { if (!r.active || r.kind === "score_drop") continue; const c = JSON.parse(r.condition_json); if (ev(c)) { fired.push(r.id); sum += r.points; if (r.flag !== "none" && (!flag || rank[r.flag] > rank[flag])) flag = r.flag; } }
   const raw = tenant.base_score + sum;
   const score = Math.max(0, Math.min(Math.max(100, tenant.base_score), raw));
   const band = score >= tenant.green_min ? "green" : score >= tenant.yellow_min ? "yellow" : "red";
@@ -43,6 +43,8 @@ export function sweep(dbPath) {
       if (a.score == null) { out.unscored++; continue; }
       const vals = new Map(d.prepare("SELECT metric_id, value_num, value_text FROM metric_values WHERE account_id = ?").all(a.id).map((v) => [v.metric_id, v]));
       const e = expectedScore(t, rules, metrics, vals);
+      // score-drop (trend) rules give no points; while met, their flag can worsen the status like any flag
+      { const rank = { green: 0, yellow: 1, red: 2 }; for (const tr of JSON.parse(a.explain_json)?.trend ?? []) if (tr.flag !== "none" && rank[tr.flag] > rank[e.status]) e.status = tr.flag; }
       if (e.score !== a.score || e.status !== a.status) out.mismatch.push({ tenant: t.name, account: a.name, stored: `${a.score} ${a.status}`, expected: `${e.score} ${e.status}`, scored_at: a.scored_at });
       const ex = JSON.parse(a.explain_json);
       const sum = ex.base + ex.fired.reduce((s, f) => s + f.points, 0);
