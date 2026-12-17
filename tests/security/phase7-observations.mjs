@@ -34,6 +34,7 @@ export async function phase7(base, dbPath, S) {
     await obs0007PlanTiers(t, base, dbPath, page);
     await obs0008DeleteUser(t, base, dbPath, S, page);
     await obs0007BulkReassign(t, base, dbPath, S, page);
+    await obs0413ResetLiftsLock(t, base, dbPath, S);
     await obs0001Recovery(t, base, dbPath); // last: it changes the Super Admin's password and authenticator
   } finally {
     await browser.close();
@@ -477,4 +478,34 @@ async function obs0007BulkReassign(t, base, dbPath, S, page) {
   t.check(A, "a manager can only hand accounts to people in their own team", /your team/.test(r.result?.error ?? ""), r.result);
   r = await act(await Client.login(base, S.victim.emails.director), U.csm2);
   t.check(A, "a manager can reassign within their team", !!r.result?.ok && q(dbPath, `SELECT owner_id FROM accounts WHERE id = ?`, two[0].id)[0].owner_id === U.csm2, r.result);
+}
+
+// ---------------------------------------------------------------- OBS-0413: an admin password reset stops the lock-out clock
+async function obs0413ResetLiftsLock(t, base, dbPath, S) {
+  const A = "OBS-0413 reset lifts lock";
+  const wrong = (email) => new Client(base).action("loginAction", [null, fd({ email, password: "Wrong-password-1!" })], { page: "/login" });
+  const locked = (email) => q(dbPath, "SELECT 1 FROM login_attempts WHERE key = ? AND locked_until > strftime('%Y-%m-%dT%H:%M:%fZ','now')", `email:${email}`).length > 0;
+  const signIn = async (email, pw) => { try { await Client.login(base, email, pw); return true; } catch (e) { return String(e); } };
+
+  // Super Admin resets a locked Company Admin
+  const cadmin = S.attacker.emails.admin;
+  for (let i = 0; i < 5; i++) await wrong(cadmin);
+  const wasLocked = locked(cadmin);
+  const sa = await Client.login(base, SA_EMAIL);
+  let r = await sa.action("platformResetPasswordAction", [S.attacker.tenantId, S.attacker.users.admin, null], { page: `/platform/tenants/${S.attacker.tenantId}` });
+  const temp = /: (\S+?)(?: \(|$)/.exec(r.result?.ok ?? "")?.[1];
+  t.check(A, "Super Admin reset of a locked Company Admin lifts the lock and says so", wasLocked && !locked(cadmin) && /lock is lifted/.test(r.result?.ok ?? ""), r.result);
+  t.check(A, "the Company Admin can sign in straight away with the temporary password", (await signIn(cadmin, temp)) === true);
+
+  // Company Admin resets a locked user
+  const user = S.victim.emails.csm2;
+  for (let i = 0; i < 5; i++) await wrong(user);
+  const userLocked = locked(user);
+  const admin = await Client.login(base, S.victim.emails.admin);
+  r = await admin.action("resetUserPasswordAction", [S.victim.users.csm2, null], { page: `/w/admin/users/${S.victim.users.csm2}` });
+  const temp2 = /: (\S+?)(?:\. Their|$)/.exec(r.result?.ok ?? "")?.[1];
+  t.check(A, "Company Admin reset of a locked user lifts the lock", userLocked && !locked(user) && /lock is lifted/.test(r.result?.ok ?? ""), r.result);
+  t.check(A, "the user can sign in straight away with the temporary password", (await signIn(user, temp2)) === true);
+  const log = q(dbPath, "SELECT details FROM audit_log WHERE action IN ('company_admin.reset_password','user.reset_password') ORDER BY id DESC LIMIT 2").map((x) => x.details).join(" ");
+  t.check(A, "the audit log records that the lock was lifted", (log.match(/"sign_in_lock_lifted":true/g) ?? []).length === 2, log);
 }

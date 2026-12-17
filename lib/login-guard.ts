@@ -70,6 +70,13 @@ export function recordFailure(email: string, ip: string): boolean {
 }
 
 /** A correct password clears the e-mail's counter (the IP counter keeps running for its window). */
+/** OBS-0413: an admin password reset lifts the person's sign-in lock at once. Returns true if one was lifted. */
+export function clearSignInLock(email: string): boolean {
+  const r = db().prepare("DELETE FROM login_attempts WHERE key = ? AND locked_until IS NOT NULL").run(`email:${email.toLowerCase()}`);
+  db().prepare("DELETE FROM login_attempts WHERE key = ?").run(`email:${email.toLowerCase()}`);
+  return r.changes > 0;
+}
+
 export function recordSuccess(email: string) {
   db().prepare("DELETE FROM login_attempts WHERE key = ?").run(`email:${email}`);
 }

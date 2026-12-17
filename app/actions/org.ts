@@ -12,6 +12,7 @@ import type { ActionResult, Tenant, User } from "@/lib/types";
 import { USER_DELETE_REASONS } from "@/lib/constants";
 import { backupBeforeDeletion, removeUserUploads } from "@/lib/retention";
 import { redirect } from "next/navigation";
+import { clearSignInLock } from "@/lib/login-guard";
 
 const str = (fd: FormData, k: string) => String(fd.get(k) ?? "").trim();
 const optId = (fd: FormData, k: string) => { const v = str(fd, k); return v ? Number(v) : null; };
@@ -259,8 +260,9 @@ export async function resetUserPasswordAction(userId: number, _: ActionResult): 
   const pw = tempPassword();
   db().prepare("UPDATE users SET password_hash = ?, must_change_password = 1 WHERE id = ?").run(hashPassword(pw), userId);
   db().prepare("DELETE FROM sessions WHERE user_id = ?").run(userId);
-  audit(ctx, "company", "user.reset_password", { email: u.email });
-  return { ok: `Temporary password for ${u.email} (they must change it at sign-in): ${pw}` };
+  const unlocked = clearSignInLock(u.email);
+  audit(ctx, "company", "user.reset_password", { email: u.email, sign_in_lock_lifted: unlocked });
+  return { ok: `Temporary password for ${u.email} (they must change it at sign-in): ${pw}${unlocked ? ". Their sign-in lock is lifted: they can sign in now." : ""}` };
 }
 
 /** One-click offboarding: move book of business + direct reports (+ optionally access grants) to a successor, then disable. */

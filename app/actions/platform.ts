@@ -9,6 +9,7 @@ import { PASSWORD_POLICY_MESSAGE, passwordPolicyError } from "@/lib/password-pol
 import { applyStarterConfig } from "@/lib/tenant-setup";
 import { purgeTenant } from "@/lib/retention";
 import { planSeatError } from "@/lib/plans";
+import { clearSignInLock } from "@/lib/login-guard";
 import type { ActionResult, Tenant, User } from "@/lib/types";
 
 const str = (fd: FormData, k: string) => String(fd.get(k) ?? "").trim();
@@ -176,8 +177,9 @@ export async function platformResetPasswordAction(tenantId: number, userId: numb
   const pw = tempPassword();
   db().prepare("UPDATE users SET password_hash = ?, must_change_password = 1 WHERE id = ?").run(hashPassword(pw), userId);
   db().prepare("DELETE FROM sessions WHERE user_id = ?").run(userId);
-  audit(ctx, "platform", "company_admin.reset_password", { email: u.email }, { tenantId });
-  return { ok: `Temporary password for ${u.email}: ${pw}` };
+  const unlocked = clearSignInLock(u.email);
+  audit(ctx, "platform", "company_admin.reset_password", { email: u.email, sign_in_lock_lifted: unlocked }, { tenantId });
+  return { ok: `Temporary password for ${u.email}: ${pw}${unlocked ? " (their sign-in lock is lifted: they can sign in now)" : ""}` };
 }
 
 export async function inspectTenantAction(tenantId: number) {
