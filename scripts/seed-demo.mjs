@@ -88,6 +88,11 @@ const seed = db.transaction(() => {
     days: metric("Days to Renewal", "quantitative", "number", "higher", "admin", [], "Calendar days until the contract renews.", 4),
     esc: metric("Open Escalations", "quantitative", "number", "lower", "admin", [], "Open P1/P2 tickets or executive complaints.", 5),
   };
+  // health driver categories (column exists on databases created from lib/schema.sql since 2026-12-17)
+  if (db.prepare("PRAGMA table_info(metrics)").all().some((x) => x.name === "category")) {
+    const cat = db.prepare("UPDATE metrics SET category = ? WHERE id = ?");
+    [[M.arr, "commercial"], [M.adopt, "adoption"], [M.attr, "commercial"], [M.sent, "sentiment"], [M.days, "commercial"], [M.esc, "operational"]].forEach(([id, c]) => cat.run(c, id));
+  }
   const c = (metricId, cmp, value) => ({ type: "cond", metricId, cmp, value });
   const g = (op, ...children) => ({ type: "group", op, children });
   const rules = [

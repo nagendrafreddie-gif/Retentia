@@ -1,3 +1,5 @@
+import type { MetricCategory } from "./categories";
+
 /** Stored enum. "yellow" is shown as "Amber" in the UI (see lib/status.ts); the value stays for compatibility. */
 export type Status = "green" | "yellow" | "red";
 export type MetricFormat = "percent" | "number" | "currency" | "picklist" | "boolean";
@@ -26,6 +28,8 @@ export interface Metric {
   id: number; tenant_id: number; name: string; kind: "quantitative" | "qualitative";
   format: MetricFormat; options_json: string; direction: "higher" | "lower";
   editable_by: "admin" | "csm"; description: string; sort_order: number;
+  /** Adoption, Operational, ... (see lib/categories.ts) */
+  category: MetricCategory;
 }
 
 export interface Account {
@@ -51,6 +55,8 @@ export interface FiredRule {
   ruleId: number; name: string; points: number; flag: "none" | "yellow" | "red"; reason: string;
   /** recommended action at scoring time (older explanations have none) */
   recommendation?: string;
+  /** category of the metrics in the rule's condition, at scoring time (older explanations have none) */
+  category?: MetricCategory;
 }
 export interface Explain {
   base: number; fired: FiredRule[]; rawScore: number; score: number;

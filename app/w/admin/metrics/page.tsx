@@ -30,7 +30,7 @@ export default async function MetricsPage() {
         <h2 className="h2 mb-1">Metrics ({metrics.length})</h2>
         {metrics.length === 0 ? <p className="muted">No metrics defined.</p> : metrics.map((m) => (
           <MetricRow key={m.id} used={usage.get(m.id) ?? 0}
-            m={{ id: m.id, name: m.name, kind: m.kind, format: m.format, direction: m.direction, editable_by: m.editable_by, options: metricOptions(m), description: m.description, values: counts.get(m.id) ?? 0 }} />
+            m={{ id: m.id, name: m.name, kind: m.kind, format: m.format, direction: m.direction, editable_by: m.editable_by, options: metricOptions(m), description: m.description, values: counts.get(m.id) ?? 0, category: m.category }} />
         ))}
       </div>
     </div>

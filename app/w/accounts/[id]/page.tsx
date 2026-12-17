@@ -15,6 +15,8 @@ import { AuditTable, type AuditRow } from "@/components/audit-table";
 import { ConfirmSubmit } from "@/components/forms";
 import { deleteAccountAction } from "@/app/actions/accounts";
 import type { Explain } from "@/lib/types";
+import { ruleCategories } from "@/lib/scoring";
+import { CATEGORY_LABEL, METRIC_CATEGORIES, type MetricCategory } from "@/lib/categories";
 import { flagLabel, statusFromParam, statusLabel } from "@/lib/status";
 
 export default async function AccountDetail({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ seg?: string; hs?: string }> }) {
@@ -32,6 +34,16 @@ export default async function AccountDetail({ params, searchParams }: { params: 
   const ex: Explain | null = a.explain_json ? JSON.parse(a.explain_json) : null;
   // the rule's current recommended action (older explanations were stored before rules had one)
   const recOf = new Map((db().prepare("SELECT id, recommendation FROM rules WHERE tenant_id = ?").all(ctx.tenant.id) as { id: number; recommendation: string }[]).map((r) => [r.id, r.recommendation]));
+  // Drivers by category: points lost and gained per metric category of the fired rules
+  const catNow = ruleCategories(ctx.tenant.id);
+  const byCat = new Map<MetricCategory, { lost: number; gained: number }>();
+  for (const f of ex?.fired ?? []) {
+    const c = f.category ?? catNow.get(f.ruleId) ?? "other";
+    const e = byCat.get(c) ?? { lost: 0, gained: 0 };
+    if (f.points < 0) e.lost += f.points; else e.gained += f.points;
+    byCat.set(c, e);
+  }
+  const drivers = METRIC_CATEGORIES.filter((c) => byCat.has(c)).map((c) => ({ c, ...byCat.get(c)! })).sort((x, y) => x.lost - y.lost);
   const history = db().prepare("SELECT score, status, recorded_at FROM score_history WHERE account_id = ? ORDER BY id DESC LIMIT 12").all(id) as { score: number; status: "green" | "yellow" | "red"; recorded_at: string }[];
   const audit = db().prepare("SELECT l.* FROM audit_log l WHERE l.account_id = ? AND l.tenant_id = ? ORDER BY l.id DESC LIMIT 100").all(id, ctx.tenant.id) as AuditRow[];
   const shared = db().prepare(
@@ -100,12 +112,26 @@ export default async function AccountDetail({ params, searchParams }: { params: 
           </div>
           {!ex ? <p className="muted">Not scored yet. Add metric values or click Recalculate All Scores.</p> : (
             <div className="font-mono text-sm">
+              {drivers.length > 0 && (
+                <div className="mb-3 font-sans" aria-label="Drivers by category">
+                  <div className="label">Drivers by category</div>
+                  <div className="flex flex-wrap gap-2">
+                    {drivers.map((d) => (
+                      <div key={d.c} className="rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs">
+                        <span className="font-semibold text-slate-700">{CATEGORY_LABEL[d.c]}</span>
+                        {d.lost < 0 && <span className="ml-2 font-mono text-rose-600">{d.lost}</span>}
+                        {d.gained > 0 && <span className="ml-2 font-mono text-emerald-600">+{d.gained}</span>}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
               <div className="flex justify-between border-b border-slate-100 py-1.5"><span>Starting base score</span><span>{ex.base}</span></div>
               {ex.fired.length === 0 && <div className="py-2 font-sans text-sm text-slate-500">No rules fired.</div>}
               {ex.fired.map((f) => (
                 <div key={f.ruleId} className="flex items-start justify-between gap-4 border-b border-slate-100 py-1.5">
                   <div className="font-sans">
-                    <div className="font-medium">{f.name} {f.flag !== "none" && <Pill tone={f.flag === "red" ? "rose" : "amber"}>{flagLabel(f.flag)}</Pill>}</div>
+                    <div className="font-medium">{f.name} {f.flag !== "none" && <Pill tone={f.flag === "red" ? "rose" : "amber"}>{flagLabel(f.flag)}</Pill>} <span className="text-[11px] font-normal text-slate-400">{CATEGORY_LABEL[f.category ?? catNow.get(f.ruleId) ?? "other"]}</span></div>
                     <div className="text-xs text-slate-500">IF {f.reason}</div>
                     {(recOf.get(f.ruleId) ?? f.recommendation) && <div className="mt-0.5 text-xs text-indigo-700"><span className="font-semibold">Recommended action:</span> {recOf.get(f.ruleId) ?? f.recommendation}</div>}
                   </div>

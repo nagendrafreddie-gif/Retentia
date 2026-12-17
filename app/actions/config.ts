@@ -6,6 +6,7 @@ import { fieldLengthError, formulaError, lengthError, TEXT_LIMITS } from "@/lib/
 import { audit } from "@/lib/audit";
 import { rescoreMessage, rescoreTenant } from "@/lib/scoring";
 import { comparatorsFor, isNumericFormat, metricOptions, nodeMetricIds } from "@/lib/metric-utils";
+import { isMetricCategory } from "@/lib/categories";
 import type { ActionResult, ConditionNode, Metric, MetricFormat, Rule } from "@/lib/types";
 
 const str = (fd: FormData, k: string) => String(fd.get(k) ?? "").trim();
@@ -21,7 +22,9 @@ function readMetricForm(fd: FormData) {
   const editable_by = str(fd, "editable_by") === "csm" ? "csm" : "admin";
   const options = format === "picklist" ? str(fd, "options").split(/[\n,]/).map((s) => s.trim()).filter(Boolean) : [];
   if (format === "picklist" && options.length < 2) throw new Error("A picklist needs at least two options (comma or newline separated).");
-  return { name, format, kind, direction, editable_by, options, description: str(fd, "description") };
+  const category = str(fd, "category") || "other";
+  if (!isMetricCategory(category)) throw new Error("Choose a category.");
+  return { name, format, kind, direction, editable_by, options, description: str(fd, "description"), category };
 }
 
 export async function createMetricAction(_: ActionResult, fd: FormData): Promise<ActionResult & { metric?: Metric }> {
@@ -31,8 +34,8 @@ export async function createMetricAction(_: ActionResult, fd: FormData): Promise
     const m = readMetricForm(fd);
     if (db().prepare("SELECT 1 FROM metrics WHERE tenant_id = ? AND name = ?").get(ctx.tenant.id, m.name)) return { error: `Metric "${m.name}" already exists.` };
     const order = (db().prepare("SELECT COALESCE(MAX(sort_order), -1) + 1 n FROM metrics WHERE tenant_id = ?").get(ctx.tenant.id) as { n: number }).n;
-    const r = db().prepare("INSERT INTO metrics (tenant_id, name, kind, format, options_json, direction, editable_by, description, sort_order) VALUES (?,?,?,?,?,?,?,?,?)")
-      .run(ctx.tenant.id, m.name, m.kind, m.format, JSON.stringify(m.options), m.direction, m.editable_by, m.description, order);
+    const r = db().prepare("INSERT INTO metrics (tenant_id, name, kind, format, options_json, direction, editable_by, description, sort_order, category) VALUES (?,?,?,?,?,?,?,?,?,?)")
+      .run(ctx.tenant.id, m.name, m.kind, m.format, JSON.stringify(m.options), m.direction, m.editable_by, m.description, order, m.category);
     audit(ctx, "company", "metric.create", { ...m, options: m.options.join(", ") });
     revalidatePath("/w", "layout");
     const metric = db().prepare("SELECT * FROM metrics WHERE id = ?").get(r.lastInsertRowid) as Metric;
@@ -51,8 +54,8 @@ export async function updateMetricAction(metricId: number, _: ActionResult, fd: 
     const m = readMetricForm(fd);
     if (db().prepare("SELECT 1 FROM metrics WHERE tenant_id = ? AND name = ? AND id != ?").get(ctx.tenant.id, m.name, metricId)) return { error: "Name already used." };
     const formatChanged = old.format !== m.format && !(isNumericFormat(old.format) && isNumericFormat(m.format));
-    db().prepare("UPDATE metrics SET name=?, kind=?, format=?, options_json=?, direction=?, editable_by=?, description=? WHERE id = ? AND tenant_id = ?")
-      .run(m.name, m.kind, m.format, JSON.stringify(m.options), m.direction, m.editable_by, m.description, metricId, ctx.tenant.id);
+    db().prepare("UPDATE metrics SET name=?, kind=?, format=?, options_json=?, direction=?, editable_by=?, description=?, category=? WHERE id = ? AND tenant_id = ?")
+      .run(m.name, m.kind, m.format, JSON.stringify(m.options), m.direction, m.editable_by, m.description, m.category, metricId, ctx.tenant.id);
     let cleared = 0;
     if (formatChanged) cleared = db().prepare("DELETE FROM metric_values WHERE metric_id = ?").run(metricId).changes;
     else if (m.format === "picklist") {

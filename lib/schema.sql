@@ -147,6 +147,8 @@ CREATE TABLE IF NOT EXISTS metrics (
   editable_by TEXT NOT NULL DEFAULT 'admin' CHECK (editable_by IN ('admin','csm')),
   description TEXT NOT NULL DEFAULT '',
   sort_order INTEGER NOT NULL DEFAULT 0,
+  -- health driver category (older databases get it via additive migration in lib/db.ts)
+  category TEXT NOT NULL DEFAULT 'other' CHECK (category IN ('adoption','operational','engagement','sentiment','commercial','other')),
   UNIQUE (tenant_id, name)
 );
 

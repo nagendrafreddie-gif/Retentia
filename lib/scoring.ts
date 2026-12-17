@@ -1,6 +1,7 @@
 import "server-only";
 import { db } from "./db";
 import { describeNode, evalNode, type StoredValue } from "./metric-utils";
+import { ruleCategory } from "./categories";
 import type { ConditionNode, Explain, FiredRule, Metric, Rule, Status, Tenant } from "./types";
 
 const RANK: Record<Status, number> = { green: 0, yellow: 1, red: 2 };
@@ -30,7 +31,7 @@ export function computeExplain(c: Ctx, values: Map<number, StoredValue>): Explai
   let flagStatus: Status | null = null;
   for (const { rule, cond } of c.rules) {
     if (evalNode(cond, c.metrics, values)) {
-      fired.push({ ruleId: rule.id, name: rule.name, points: rule.points, flag: rule.flag, reason: describeNode(cond, c.metrics), recommendation: rule.recommendation ?? "" });
+      fired.push({ ruleId: rule.id, name: rule.name, points: rule.points, flag: rule.flag, reason: describeNode(cond, c.metrics), recommendation: rule.recommendation ?? "", category: ruleCategory(cond, c.metrics) });
       if (rule.flag !== "none") flagStatus = worst(flagStatus ?? "green", rule.flag);
     }
   }
@@ -39,6 +40,12 @@ export function computeExplain(c: Ctx, values: Map<number, StoredValue>): Explai
   const score = Math.max(0, Math.min(Math.max(100, base), rawScore));
   const thresholdStatus: Status = score >= c.tenant.green_min ? "green" : score >= c.tenant.yellow_min ? "yellow" : "red";
   return { base, fired, rawScore, score, thresholdStatus, flagStatus, status: worst(thresholdStatus, flagStatus), computedAt: new Date().toISOString() };
+}
+
+/** Current category of every active rule (for explanations stored before rules had one). */
+export function ruleCategories(tenantId: number) {
+  const c = loadCtx(tenantId);
+  return new Map(c.rules.map(({ rule, cond }) => [rule.id, ruleCategory(cond, c.metrics)]));
 }
 
 function valuesFor(accountId: number): Map<number, StoredValue> {

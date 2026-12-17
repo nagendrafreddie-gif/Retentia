@@ -7,6 +7,8 @@ import { tenantMetrics } from "@/lib/accounts";
 import { buTree } from "@/lib/bu";
 import { statusParam } from "@/lib/status";
 import type { Explain } from "@/lib/types";
+import { ruleCategories } from "@/lib/scoring";
+import { CATEGORY_LABEL, METRIC_CATEGORIES, type MetricCategory } from "@/lib/categories";
 import { PageHeader, Empty, StatusBadge } from "@/components/ui";
 import { familyStats } from "@/lib/hierarchy";
 import { PrintButton } from "@/components/print-button";
@@ -89,9 +91,21 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
 
   // 4 · Top fired early-warning drivers + regional / country breakdown
   const fired = new Map<string, { n: number; points: number }>();
+  // health drivers by category: points lost across the accounts in view, and how many accounts lose points there
+  const catNow = ruleCategories(t.id);
+  const catLoss = new Map<MetricCategory, { lost: number; accounts: number }>();
   for (const r of rows) {
     if (!r.explain_json) continue;
     const ex = JSON.parse(r.explain_json) as Explain;
+    const hit = new Set<MetricCategory>();
+    for (const f of ex.fired) {
+      if (f.points >= 0) continue;
+      const c = f.category ?? catNow.get(f.ruleId) ?? "other";
+      const e = catLoss.get(c) ?? { lost: 0, accounts: 0 };
+      e.lost += -f.points;
+      if (!hit.has(c)) { e.accounts++; hit.add(c); }
+      catLoss.set(c, e);
+    }
     for (const f of ex.fired) {
       if (f.points >= 0 && f.flag === "none") continue; // early warnings only: deductions or flags
       const e = fired.get(f.name) ?? { n: 0, points: f.points };
@@ -100,6 +114,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   }
   const drivers = [...fired.entries()].sort((a, b) => b[1].n - a[1].n).slice(0, 8)
     .map(([label, e]) => ({ label, value: e.n, sub: `${e.points > 0 ? "+" : ""}${e.points} pts` }));
+  const categoryRows = METRIC_CATEGORIES.filter((c) => catLoss.has(c)).map((c) => ({ c, ...catLoss.get(c)! })).sort((x, y) => y.lost - x.lost);
   const countryOf = new Map(tree.map((b) => [b.id, b.effective_country]));
   const byCountry = new Map<string, StatusCounts>();
   rows.forEach((r) => {
@@ -221,17 +236,23 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
           </div>
 
           <div className="grid gap-6 lg:grid-cols-2">
+            <Panel title="Health drivers by category" subtitle="Total health points lost in each metric category across the accounts in view, and how many accounts lose points there">
+              {categoryRows.length ? <Bars rows={categoryRows.map((r) => ({ label: CATEGORY_LABEL[r.c], value: r.lost, note: `${r.accounts} account${r.accounts === 1 ? "" : "s"}` }))} unit=" pts" />
+                : <p className="muted">No rules are deducting points. 🎉</p>}
+              <TableView head={["Category", "Points lost", "Accounts affected"]} rows={categoryRows.map((r) => [CATEGORY_LABEL[r.c], r.lost, r.accounts])} />
+            </Panel>
+
             <Panel title="Top fired early-warning drivers" subtitle="Rules that deduct points or flag Amber/Red, by number of accounts they fire on">
               {drivers.length ? <Bars rows={drivers} /> : <p className="muted">No early-warning rules are firing. 🎉</p>}
               <TableView head={["Rule", "Accounts", "Points"]} rows={drivers.map((d) => [d.label, d.value, d.sub ?? ""])} />
             </Panel>
-
-            <Panel title="Regional / country breakdown" subtitle="Accounts by the country of their internal business unit (inherited from parent units)">
-              <div className="mb-3"><Legend /></div>
-              <StackedRows rows={countryRows} />
-              <TableView head={["Country", ...STATUS_KEYS.map((k) => STATUS_NAME[k])]} rows={countryRows.map((r) => [r.label, ...STATUS_KEYS.map((k) => r.counts[k])])} />
-            </Panel>
           </div>
+
+          <Panel title="Regional / country breakdown" subtitle="Accounts by the country of their internal business unit (inherited from parent units)">
+            <div className="mb-3"><Legend /></div>
+            <StackedRows rows={countryRows} />
+            <TableView head={["Country", ...STATUS_KEYS.map((k) => STATUS_NAME[k])]} rows={countryRows.map((r) => [r.label, ...STATUS_KEYS.map((k) => r.counts[k])])} />
+          </Panel>
           {topFamilies.length > 0 && (
             <Panel title="Top parent account families" subtitle={`Customer Parent accounts with their Child accounts in your view${arrMetric ? `, by combined family ${arrMetric.name}` : ""}. Portfolio figures above count each account once.`}>
               <div className="overflow-x-auto">

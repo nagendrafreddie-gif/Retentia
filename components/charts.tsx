@@ -144,7 +144,7 @@ export function StackedColumns({ cols, height = 170 }: { cols: { label: string; 
 }
 
 /** Single-series horizontal bars (counts), value labelled at the bar end. */
-export function Bars({ rows, unit = "" }: { rows: { label: string; value: number; sub?: string }[]; unit?: string }) {
+export function Bars({ rows, unit = "" }: { rows: { label: string; value: number; sub?: string; note?: string }[]; unit?: string }) {
   const max = Math.max(1, ...rows.map((r) => r.value));
   return (
     <div className="space-y-1.5">
@@ -153,7 +153,7 @@ export function Bars({ rows, unit = "" }: { rows: { label: string; value: number
           <span className="truncate text-slate-700" title={r.sub ? `${r.label} · ${r.sub}` : r.label}>{r.label}</span>
           <div className="flex items-center gap-2">
             <div className="h-3.5 rounded-r" style={{ width: `${(r.value / max) * 85}%`, minWidth: 3, background: SERIES }} title={`${r.label}: ${r.value}${unit}`} />
-            <span className="font-semibold tabular-nums text-slate-800">{r.value}{unit}</span>
+            <span className="whitespace-nowrap font-semibold tabular-nums text-slate-800">{r.value}{unit}{r.note && <span className="ml-1.5 font-normal text-slate-400">· {r.note}</span>}</span>
           </div>
         </div>
       ))}

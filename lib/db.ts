@@ -18,7 +18,7 @@ export const DEFAULT_SUPERADMIN_EMAIL = "superadmin@platform.io";
 export const PUBLISHED_PASSWORDS = ["ChangeMe@2026", "Demo@2026"];
 
 /** bump when migrate() gains steps, so a hot-reloaded dev server re-runs it on its cached handle */
-const MIGRATION_VERSION = 8;
+const MIGRATION_VERSION = 9;
 
 type G = typeof globalThis & { __retentiaDb?: Database.Database; __retentiaMigratedV?: number };
 
@@ -119,7 +119,25 @@ function migrate(db: Database.Database) {
   }
   // recommended action per rule (2026-12-17); existing rules start with none
   addColumns(db, "rules", { recommendation: "TEXT NOT NULL DEFAULT ''" });
+  // metric categories (2026-12-17): once, the six starter metrics (exact names) get their category; the rest stay Other
+  addColumns(db, "metrics", {
+    category: "TEXT NOT NULL DEFAULT 'other' CHECK (category IN ('adoption','operational','engagement','sentiment','commercial','other'))",
+  });
+  if (!db.prepare("SELECT 1 FROM app_meta WHERE key = 'metric_categories_v1'").get()) {
+    const set = db.prepare("UPDATE metrics SET category = ? WHERE name = ? AND category = 'other'");
+    let n = 0;
+    db.transaction(() => {
+      for (const [name, cat] of Object.entries(STARTER_METRIC_CATEGORIES)) n += set.run(cat, name).changes;
+      db.prepare("INSERT INTO app_meta (key, value) VALUES ('metric_categories_v1', ?)").run(`${new Date().toISOString()} set ${n}`);
+    })();
+  }
 }
+
+/** Category of each starter metric (new companies get them from lib/tenant-setup.ts; older ones by this migration). */
+export const STARTER_METRIC_CATEGORIES: Record<string, string> = {
+  "Adoption": "adoption", "Days to Renewal": "commercial", "NPS": "sentiment", "Open Escalations": "operational",
+  "Customer Sentiment": "sentiment", "Executive Sponsor Engaged": "engagement",
+};
 
 /** ALTER TABLE ... ADD COLUMN for each column the table does not have yet (nullable, no default: always safe). */
 function addColumns(db: Database.Database, table: string, defs: Record<string, string>) {

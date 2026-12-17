@@ -1,5 +1,5 @@
 import "server-only";
-import { db } from "./db";
+import { db, STARTER_METRIC_CATEGORIES } from "./db";
 import type { ConditionNode } from "./types";
 
 /**
@@ -44,10 +44,10 @@ const STARTER_RULES: StarterRule[] = [
 export function applyStarterConfig(tenantId: number) {
   const ids = new Map<string, number>();
   const ins = db().prepare(
-    "INSERT INTO metrics (tenant_id, name, kind, format, options_json, direction, editable_by, description, sort_order) VALUES (?,?,?,?,?,?,?,?,?)"
+    "INSERT INTO metrics (tenant_id, name, kind, format, options_json, direction, editable_by, description, sort_order, category) VALUES (?,?,?,?,?,?,?,?,?,?)"
   );
   STARTER_METRICS.forEach((m, i) => {
-    const r = ins.run(tenantId, m.name, m.kind, m.format, JSON.stringify(m.options), m.direction, m.editable_by, m.description, i);
+    const r = ins.run(tenantId, m.name, m.kind, m.format, JSON.stringify(m.options), m.direction, m.editable_by, m.description, i, STARTER_METRIC_CATEGORIES[m.name] ?? "other");
     ids.set(m.name, Number(r.lastInsertRowid));
   });
   const id = (n: string) => ids.get(n)!;

@@ -4,9 +4,10 @@ import { ActionForm, Submit, ConfirmSubmit } from "./forms";
 import { MetricFields } from "./metric-form";
 import { deleteMetricAction, moveMetricAction, updateMetricAction } from "@/app/actions/config";
 import { FORMAT_LABEL } from "@/lib/metric-utils";
+import { categoryLabel } from "@/lib/categories";
 import type { MetricFormat } from "@/lib/types";
 
-export function MetricRow({ m, used }: { m: { id: number; name: string; kind: string; format: MetricFormat; direction: string; editable_by: string; options: string[]; description: string; values: number }; used: number }) {
+export function MetricRow({ m, used }: { m: { id: number; name: string; kind: string; format: MetricFormat; direction: string; editable_by: string; options: string[]; description: string; values: number; category: string }; used: number }) {
   const [edit, setEdit] = useState(false);
   return (
     <div className="border-b border-slate-100 py-3">
@@ -21,6 +22,7 @@ export function MetricRow({ m, used }: { m: { id: number; name: string; kind: st
         </div>
         <div className="text-xs text-slate-600 w-36">{FORMAT_LABEL[m.format]}{m.options.length ? <div className="text-slate-400">{m.options.join(" / ")}</div> : null}</div>
         <div className="text-xs w-24 capitalize">{m.kind}</div>
+        <div className="text-xs w-24"><span className="rounded bg-indigo-50 px-1.5 py-0.5 font-medium text-indigo-700">{categoryLabel(m.category)}</span></div>
         <div className="text-xs w-28">{m.direction === "higher" ? "↑ Higher better" : "↓ Lower better"}</div>
         <div className="text-xs w-36">{m.editable_by === "csm" ? "CSM & Manager" : "Import / Admin only"}</div>
         <div className="text-xs w-28 text-slate-400">{m.values} values · {used} rules</div>
