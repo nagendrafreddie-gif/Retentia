@@ -62,7 +62,7 @@ const archHtml = `<div class="wrap" style="width:1180px">
   <div class="col" style="flex:1.35">
    <div class="box"><b>Identity &amp; sessions</b> lib/auth.ts, login-guard.ts, totp.ts<small>staged sign-in, lockout, Super Admin TOTP, impersonation</small></div>
    <div class="box"><b>Visibility</b> lib/scope.ts, bu.ts, hierarchy.ts<small>recursive-CTE scoping, always bound to tenant_id</small></div>
-   <div class="box"><b>Scoring</b> lib/scoring.ts, metric-utils.ts, status.ts<small>rules → points + flags → Green / Amber / Red; time-sliced rescoring</small></div>
+   <div class="box"><b>Scoring</b> lib/scoring.ts, metric-utils.ts, status.ts<small>rules → points + flags → Green / Amber / Red; score drops; alerts; time-sliced and daily rescoring</small></div>
    <div class="box"><b>Data rules</b> lib/dates.ts, text-input.ts, renewal-sync.ts, plans.ts, retention.ts, audit.ts</div>
   </div>
  </div></div>
@@ -113,8 +113,9 @@ const erHtml = `<div class="wrap" style="width:1280px">
 ${T("tenants", [["id", "pk", "INTEGER"], ["name / slug", "", "TEXT"], ["status", "", "active|suspended"], ["plan_tier / seat_limit", "", ""], ["report_schedule", "", "daily|weekly|monthly"], ["base_score, green_min, yellow_min", "", "INTEGER"], ["renewal_window_days, stale_days", "", "INTEGER"], ["retention_days, suspended_at", "", "retention"]])}
 ${T("users", [["id", "pk", "INTEGER"], ["tenant_id", "fk", "NULL = Super Admin"], ["email (unique, nocase)", "", "TEXT"], ["password_hash", "", "bcrypt"], ["is_super_admin, is_company_admin", "", "0/1"], ["role_id → roles", "fk", ""], ["bu_id → business_units", "fk", ""], ["reports_to → users", "fk", "hierarchy"], ["status", "", "active|disabled"], ["profile: designation … avatar_url", "", ""], ["must_change_password, mfa_*", "", "security"]])}
 ${T("accounts", [["id", "pk", "INTEGER"], ["tenant_id", "fk", ""], ["name (unique per tenant)", "", "TEXT"], ["owner_id → users", "fk", ""], ["bu_id → business_units", "fk", ""], ["parent_account_id → accounts", "fk", "Parent/Child"], ["child_dimension_type, child_segment_label", "", ""], ["renewal_date", "", "YYYY-MM-DD"], ["score, status, explain_json", "", "scoring"]])}
-${T("metrics", [["id", "pk", "INTEGER"], ["tenant_id", "fk", ""], ["name", "", "TEXT"], ["kind", "", "quant|qual"], ["format", "", "5 formats"], ["options_json, direction", "", ""], ["editable_by", "", "admin|csm"], ["sort_order", "", ""]])}
-${T("rules", [["id", "pk", "INTEGER"], ["tenant_id", "fk", ""], ["name", "", "TEXT"], ["condition_json", "", "AND/OR tree"], ["points", "", "INTEGER"], ["flag", "", "none|yellow|red"], ["active, sort_order", "", ""]])}
+${T("metrics", [["id", "pk", "INTEGER"], ["tenant_id", "fk", ""], ["name", "", "TEXT"], ["kind", "", "quant|qual"], ["format", "", "5 formats"], ["options_json, direction", "", ""], ["editable_by", "", "admin|csm"], ["category", "", "6 categories"], ["sort_order", "", ""]])}
+${T("rules", [["id", "pk", "INTEGER"], ["tenant_id", "fk", ""], ["name", "", "TEXT"], ["condition_json", "", "AND/OR tree"], ["points", "", "INTEGER"], ["flag", "", "none|yellow|red"], ["active, sort_order", "", ""], ["recommendation, raise_alert", "", "action, 0/1"], ["kind, drop_points, lookback_days", "", "metric|score_drop"]])}
+${T("alerts", [["id", "pk", ""], ["tenant_id, account_id", "fk", "CASCADE"], ["rule_id → rules", "fk", "SET NULL"], ["kind, severity", "", "rule|score_drop · red|yellow|info"], ["status", "", "open|ack|resolved|suppressed"], ["trigger_summary, recommendation, category", "", ""], ["who/when, resolution_*, suppression_*", "", ""], ["one active per (account, rule)", "", "partial unique"]])}
 ${T("sessions", [["token", "pk", "64 hex"], ["user_id → users", "fk", "CASCADE"], ["impersonate_tenant_id", "fk", "SET NULL"], ["expires_at, last_activity", "", ""], ["stage", "", "NULL|password|mfa"]])}
 ${T("roles", [["id", "pk", ""], ["tenant_id", "fk", ""], ["name", "", "unique per tenant"]])}
 ${T("business_units", [["id", "pk", ""], ["tenant_id", "fk", ""], ["name", "", "unique per tenant"], ["parent_bu_id → business_units", "fk", "nesting"], ["country, industry_sector", "", ""]])}
@@ -124,9 +125,9 @@ ${T("user_bu_grants", [["(user_id, bu_id)", "pk", ""], ["tenant_id", "fk", ""]])
 ${T("user_account_grants", [["(user_id, account_id)", "pk", ""], ["tenant_id", "fk", ""]])}
 ${T("audit_log", [["id", "pk", ""], ["scope", "", "platform|company"], ["tenant_id, account_id", "fk", ""], ["actor_id, actor_email", "", ""], ["via_impersonation", "", "0/1"], ["action, details, created_at", "", ""]])}
 ${T("login_attempts", [["key", "pk", "email:… | ip:…"], ["fails, window_start", "", ""], ["locked_until", "", ""]])}
-${T("platform_settings · app_meta", [["platform_settings.id = 1", "pk", "brand_name, brand_domain"], ["app_meta.key", "pk", "one-off steps, daily countdown"]])}
+${T("platform_settings · app_meta", [["platform_settings.id = 1", "pk", "brand_name, brand_domain"], ["app_meta.key", "pk", "one-off steps, daily countdown, daily rescore"]])}
 </div>
-<p class="legend">Relationships: tenants 1─* users, roles, business_units, accounts, metrics, rules, audit_log · users 1─* accounts (owner) · users 1─* users (reports_to) · accounts 1─* accounts (Parent → Child, two levels) · business_units 1─* business_units (nesting) · accounts *─* metrics through metric_values · users *─* business_units / accounts through grants · accounts 1─* score_history</p>
+<p class="legend">Relationships: tenants 1─* users, roles, business_units, accounts, metrics, rules, audit_log · users 1─* accounts (owner) · users 1─* users (reports_to) · accounts 1─* accounts (Parent → Child, two levels) · business_units 1─* business_units (nesting) · accounts *─* metrics through metric_values · users *─* business_units / accounts through grants · accounts 1─* score_history, alerts · rules 1─* alerts</p>
 </div>`;
 
 const browser = await chromium.launch();

@@ -5,7 +5,7 @@
 # Retentia Technical Blueprint
 
 > **Audience:** engineers, technical reviewers and anyone who will run, extend or audit Retentia
-> **Covers:** Retentia 0.1.0 at git commit `283833a` (16 December 2026) · Edition 1.0 · 17 December 2026
+> **Covers:** Retentia 0.1.0 at git commit `4b66c41` (17 December 2026) · Edition 1.1 · 17 December 2026 (1.1 adds the alert workflow, score-drop alerts, recommended actions and metric categories: sections 2.2, 2.5, 3.1, 3.2, 4.2–4.4, Part 5 and 6.2)
 > **Companion documents:** *Retentia Platform Administration & Tenant Onboarding Manual* (operations), *Retentia User Guide & Role-Based Playbook* (customers), *Retentia Source Code Listing* (every source file in full)
 > **Rule for this document:** no passwords, keys or other secrets appear in it. Demo names and `.demo` e-mail addresses are fictional.
 
@@ -78,7 +78,7 @@ Every fact here was read from the code in the repository (`app/`, `components/`,
 | `/session-expired` | anyone | Deletes the session row and both cookies, 303 to `/login?reason=session_expired` |
 | `/` | signed in | Super Admin → `/platform`, others → `/w` |
 | `/platform`, `/platform/tenants/[id]`, `/platform/audit`, `/platform/settings` | Super Admin | Companies, company detail, Platform Audit Log, Platform Settings |
-| `/w`, `/w/dashboard`, `/w/accounts`, `/w/accounts/[id]`, `/w/digest`, `/w/profile` | company users, inspecting Super Admin | Overview, Dashboard, Accounts, account detail, Digest & Action Report, My profile |
+| `/w`, `/w/dashboard`, `/w/accounts`, `/w/accounts/[id]`, `/w/alerts`, `/w/digest`, `/w/profile` | company users, inspecting Super Admin | Overview, Dashboard, Accounts, account detail, Alerts (query: `status`, `severity`, `owner`, `bu`, `category`, `kind`, `account`), Digest & Action Report, My profile |
 | `/w/admin/import`, `/users`, `/users/[id]`, `/org`, `/metrics`, `/rules`, `/settings`, `/audit` | Company Admins, inspecting Super Admin | Administration pages |
 | `/api/accounts/export`, `/api/digest/export`, `/api/template` | signed-in company context | `.xlsx` / `.csv` downloads (401 without a session) |
 | `/uploads/avatars/[file]` | users of the same company | Profile photos with `nosniff` |
@@ -189,6 +189,17 @@ export async function inSlices<T>(items: T[], fn: (item: T, index: number) => vo
 
 **Days to Renewal** (`lib/renewal-sync.ts`): a number metric named like "Days to Renewal" is kept equal to the days from today (India calendar day) to `accounts.renewal_date`, on account save, inline metric update and import, and once per company per India day on its first request; changed accounts are rescored in the background. **One source per account:** `renewalDrivenDate(tenantId, accountId, metricId)` returns the Renewal Date when the metric is the countdown metric and the account has one; `saveAccountAction` and the importer then skip a typed value, and `updateMetricInlineAction` refuses it with "Days to Renewal is counted from the account's Renewal Date…". The account form shows a read-only *⟳ from Renewal Date* box (not submitted), and the account page shows an *auto* badge instead of the edit button. Without a Renewal Date the number is typed as before (`lib/renewal.ts`: `isDaysToRenewal`, `renewalCountdownText`).
 
+**Recommended actions and categories (17 Dec).** Each rule may carry `recommendation` text (≤ 500 characters, same formula-injection guard as names). `computeExplain` copies it and the rule's category onto every `FiredRule`; a rule's category is the most frequent `metrics.category` among its condition leaves (first leaf wins a tie, no leaves → `other`; `ruleCategory()` in `lib/categories.ts`). Explanations stored before the change have neither, so pages fall back to `ruleCategories(tenantId)` and the rule's current text.
+
+**Score-drop rules and alerts (17 Dec).** `loadCtx` splits active rules: `kind = 'score_drop'` rules (with `drop_points` X > 0 and `lookback_days` N > 0) go to `dropRules` and are not evaluated as conditions. `persist()` runs in one transaction:
+
+1. `computeExplain` (metric rules only, so score-drop rules never add points);
+2. `scoreDrops()`: peak = max(the latest `score_history` score at or before now − N days, every score after it); drop = peak − new score (rounded to 0.1); fires when drop ≥ X. Fired drops are added to `explain.trend` and their flags can only worsen `flagStatus` / `status`;
+3. `writeScore` (account row + history when changed);
+4. `syncAlerts(tenantId, accountId, triggers, firedRuleIds)` in `lib/alerts.ts`: triggers are fired rules with `raise_alert = 1` (severity = flag, or `info`) plus fired score drops. It opens an alert when the rule has no active one and no running suppression; reopens a suppressed alert whose `suppressed_until` has passed if the rule still fires; and auto-resolves open, acknowledged or suppressed alerts whose rule no longer fires (resolution type *Cleared automatically*, `auto_closed = 1`, with the reason: rule deleted / deactivated, alerts turned off, drop recovered, or rule no longer fires). Each step writes a company audit row with actor `system`.
+
+A partial unique index allows only one active alert per account and rule. Because alerts depend on the date (look-back windows, suppression end dates), `ensureFreshScores(tenantId)` (called from `getCtx`) rescores a company once per India day and whenever `SCORING_VERSION` changes (key `rescore:<tenantId>` in `app_meta`); it waits only after a version change. People change alerts through `app/actions/alerts.ts` (acknowledge from open; resolve from open/acknowledged/suppressed with a type and notes; suppress from open/acknowledged with a reason, notes and an optional date up to 365 days ahead; reopen from resolved/suppressed unless another alert is active). Every action re-checks the tenant and `canSeeAccount`, and audits.
+
 ### 2.6 Import pipeline
 
 1. **Browser** (`components/importer.tsx`): SheetJS reads the file locally; columns are auto-mapped (Account Name, Owner, Business Unit, Renewal Date, Parent Account Name, Child Segment Label, metrics); owner and unit values are mapped to ids; duplicate account names (case and space insensitive) must be resolved row by row; ambiguous dates require a day-first / month-first choice. Only the mapped rows (with their spreadsheet row numbers) are sent.
@@ -238,7 +249,7 @@ export function purgeTenant(tenantId, actor, reason) {
 
 ![Entity relationships](screenshots/blueprint/database-er.png)
 
-The schema lives in `lib/schema.sql` (fresh installs) and is upgraded by additive migrations in `lib/db.ts` (existing databases). The database opens in WAL mode with `PRAGMA foreign_keys = ON`. 16 tables.
+The schema lives in `lib/schema.sql` (fresh installs) and is upgraded by additive migrations in `lib/db.ts` (existing databases). The database opens in WAL mode with `PRAGMA foreign_keys = ON`. 17 tables.
 
 ### 3.1 Tables and columns
 
@@ -296,7 +307,7 @@ Indexes: `idx_users_tenant (tenant_id)`, `idx_users_reports_to (reports_to)`.
 
 **login_attempts**: `key` TEXT PK (`email:…` / `ip:…`), `fails` INTEGER, `window_start` TEXT, `locked_until` TEXT.
 
-**app_meta**: `key` TEXT PK, `value` TEXT. Records one-off steps (`published_password_rotation_v2`, `superadmin_mfa_v1`) and the daily countdown marker per company (`renewal_countdown:<id>`).
+**app_meta**: `key` TEXT PK, `value` TEXT. Records one-off steps (`published_password_rotation_v2`, `superadmin_mfa_v1`, `metric_categories_v1`), the daily countdown marker per company (`renewal_countdown:<id>`) and the daily rescore marker (`rescore:<id>` = `<SCORING_VERSION>|<India date>`).
 
 **roles**: `id`, `tenant_id` → tenants CASCADE, `name`; `UNIQUE (tenant_id, name)`.
 
@@ -320,11 +331,29 @@ Indexes: `idx_accounts_tenant`, `idx_accounts_owner`, `idx_accounts_parent (tena
 
 **user_bu_grants** (`user_id`, `bu_id` PK; `tenant_id`) and **user_account_grants** (`user_id`, `account_id` PK; `tenant_id`): extra visibility, all CASCADE.
 
-**metrics**: `id`, `tenant_id`, `name` (unique per tenant), `kind` (`quantitative`/`qualitative`), `format` (`percent`/`number`/`currency`/`picklist`/`boolean`), `options_json`, `direction` (`higher`/`lower`), `editable_by` (`admin`/`csm`), `description`, `sort_order`.
+**metrics**: `id`, `tenant_id`, `name` (unique per tenant), `kind` (`quantitative`/`qualitative`), `format` (`percent`/`number`/`currency`/`picklist`/`boolean`), `options_json`, `direction` (`higher`/`lower`), `editable_by` (`admin`/`csm`), `description`, `sort_order`, `category` (`adoption`/`operational`/`engagement`/`sentiment`/`commercial`/`other`, default `other`, CHECK).
 
 **metric_values**: PK (`account_id`, `metric_id`), `tenant_id`, `value_num` REAL, `value_text` TEXT, `source` (`manual`/`import`/`renewal_date`), `updated_by` → users SET NULL, `updated_at`; index `idx_mv_tenant`.
 
-**rules**: `id`, `tenant_id`, `name`, `condition_json`, `points`, `flag` (`none`/`yellow`/`red`), `active`, `sort_order`, `created_at`.
+**rules**: `id`, `tenant_id`, `name`, `condition_json`, `points`, `flag` (`none`/`yellow`/`red`), `active`, `sort_order`, `created_at`, `recommendation` (TEXT, default ''), `raise_alert` (0/1), `kind` (`metric`/`score_drop`, CHECK), `drop_points`, `lookback_days` (INTEGER NULL; score-drop rules only, stored with an empty condition and 0 points).
+
+**alerts**
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | INTEGER PK | |
+| `tenant_id` → tenants, `account_id` → accounts | CASCADE | |
+| `rule_id` → rules | SET NULL | `rule_name` keeps the name |
+| `kind` | TEXT | `rule` / `score_drop` |
+| `severity` | TEXT | `red` / `yellow` / `info` (yellow shown as Amber) |
+| `status` | TEXT | `open` / `acknowledged` / `resolved` / `suppressed` |
+| `trigger_summary`, `recommendation`, `category` | TEXT | copied when the alert opens |
+| `opened_at`, `acknowledged_at`/`_by`, `resolved_at`/`_by`, `suppressed_at`/`_by`, `updated_at` | TEXT / → users SET NULL | who and when |
+| `resolution_type`, `resolution_notes` | TEXT | type from a fixed list, notes ≤ 2,000 |
+| `suppression_reason`, `suppression_notes`, `suppressed_until` | TEXT | until = calendar date or NULL (until the rule stops firing) |
+| `auto_closed` | INTEGER 0/1 | 1 = resolved by Retentia |
+
+Indexes: `idx_alerts_tenant_status (tenant_id, status)`, `idx_alerts_account (account_id)`, and the partial unique index `idx_alerts_one_active ON alerts(account_id, rule_id) WHERE status IN ('open','acknowledged')`.
 
 **score_history**: `id`, `tenant_id`, `account_id` → accounts CASCADE, `score`, `status`, `recorded_at`; index `idx_sh_account (account_id, recorded_at)`.
 
@@ -332,7 +361,7 @@ Indexes: `idx_accounts_tenant`, `idx_accounts_owner`, `idx_accounts_parent (tena
 
 ### 3.2 Migrations (lib/db.ts)
 
-Migrations are additive and idempotent; `MIGRATION_VERSION = 7` makes a hot-reloaded dev server re-run them on its cached handle.
+Migrations are additive and idempotent; `MIGRATION_VERSION = 11` makes a hot-reloaded dev server re-run them on its cached handle.
 
 | Step | Change | Introduced |
 |---|---|---|
@@ -343,6 +372,12 @@ Migrations are additive and idempotent; `MIGRATION_VERSION = 7` makes a hot-relo
 | 5 | `users.must_change_password`, `sessions.stage`, `app_meta`, `login_attempts`; one-off rotation of published passwords | 16 Dec (C1, C2) |
 | 6 | `tenants.retention_days`, `suspended_at`; already-suspended companies start counting now | 16 Dec (OBS-0009) |
 | 7 | `users.mfa_secret`, `mfa_enabled`, `mfa_last_step`; existing Super Admin sessions closed once | 16 Dec (MFA) |
+| 8 | `rules.recommendation` | 17 Dec (recommended actions) |
+| 9 | `metrics.category` with CHECK; once (`metric_categories_v1`) categories for metrics named exactly like the starter metrics | 17 Dec (categories) |
+| 10 | `rules.raise_alert`, set to 1 where `flag != 'none'` in the same transaction; `alerts` table and its three indexes | 17 Dec (alert workflow) |
+| 11 | `rules.kind`, `drop_points`, `lookback_days` | 17 Dec (score-drop alerts) |
+
+Phase 13 of the test pack builds a database from the schema at commit `185ceb6` (before steps 8–11), fills it, starts the new build on it and checks that nothing is lost and every step ran.
 
 ### 3.3 Data outside the database
 
@@ -388,8 +423,8 @@ retentia/
 
 | File | Lines | Purpose |
 |---|---|---|
-| `db.ts` | 138 | Opens the database (WAL, FKs), applies schema and migrations, seeds the Super Admin with a one-time password, rotates published passwords, `tx()` helper |
-| `schema.sql` | 201 | Full schema for fresh installs |
+| `db.ts` | 199 | Opens the database (WAL, FKs), applies schema and migrations, seeds the Super Admin with a one-time password, rotates published passwords, `tx()` helper |
+| `schema.sql` | 245 | Full schema for fresh installs |
 | `auth.ts` | 200 | Sessions, staged sign-in, `getCtx()`, guards, impersonation, bcrypt helpers, temporary passwords |
 | `session-config.ts` | 36 | Cookie names, 600-second TTL, cookie options |
 | `login-guard.ts` | 90 | Lockout counters, client IP, sign-in audit |
@@ -400,15 +435,17 @@ retentia/
 | `hierarchy.ts`, `hierarchy-shared.ts` | 92, 23 | Parent / Child validation, family statistics, ARR metric, money formatting |
 | `queries.ts` | 131 | Account list SQL (`ACCOUNT_SELECT`), filters, parent options and families |
 | `accounts.ts` | 41 | Shared account helpers |
-| `scoring.ts` | 132 | Rule evaluation, explain, persistence, history, time-sliced and background rescoring |
+| `scoring.ts` | 217 | Rule evaluation, explain, score drops, persistence (score, history and alerts in one transaction), time-sliced, background and daily rescoring |
+| `alerts.ts`, `alert-shared.ts` | 127, 46 | `syncAlerts`, `scopedAlerts`, `activeAlertCounts`; status / severity labels, resolution and suppression lists (shared with the browser) |
+| `categories.ts` | 36 | Metric categories, labels, `ruleCategory()` |
 | `metric-utils.ts` | 189 | Metric value parsing (ranges, Indian separators), formatting, condition evaluation and description |
 | `status.ts` | 30 | Status names (yellow shown as Amber), query aliases |
-| `digest.ts` | 89 | Digest & Action Report data (risks, score drops, renewals, stale fields) |
+| `digest.ts` | 106 | Digest & Action Report data (risks with recommended actions, score drops, open alerts, renewals, stale fields) |
 | `renewal.ts`, `renewal-sync.ts` | 15, 52 | Days-until helper; Days to Renewal countdown |
 | `dates.ts` | 97 | India calendar day, date parsing with day/month order, Excel serial dates |
 | `text-input.ts` | 52 | Length limits, formula-injection guard, duplicate-name key |
 | `xlsx-server.ts` | 36 | Server-side `.xlsx` / `.csv` writing with CSV formula escaping and Excel cell limit |
-| `tenant-setup.ts` | 55 | Starter metrics and rules for a new company |
+| `tenant-setup.ts` | 63 | Starter metrics (with categories), rules (with recommended actions and alerts) and the starter score-drop rule for a new company |
 | `plans.ts` | 18 | Plan tiers and seat ranges |
 | `retention.ts` | 126 | Deletion dates, backup before deletion, company purge, retention run, photo clean-up |
 | `audit.ts` | 32 | Audit writer (scope, tenant, impersonation flag) |
@@ -425,6 +462,7 @@ retentia/
 | `import.ts` | `importAccountsAction` |
 | `config.ts` | `createMetricAction`, `updateMetricAction`, `deleteMetricAction`, `moveMetricAction`, `saveRuleAction`, `deleteRuleAction`, `toggleRuleAction`, `updateCompanySettingsAction` |
 | `profile.ts` | `choosePresetAvatarAction`, `removeAvatarAction`, `uploadAvatarAction`, `updateOwnProfileAction` |
+| `alerts.ts` | `acknowledgeAlertAction`, `resolveAlertAction`, `suppressAlertAction`, `reopenAlertAction` |
 
 Common pattern of a write:
 
@@ -454,7 +492,8 @@ export async function bulkReassignAccountsAction(_: ActionResult, fd: FormData):
 | `bulk-reassign.tsx` | Tick-box bar and select-all for bulk reassignment |
 | `plan-seat-fields.tsx` | Plan tier + seat limit with tier ranges and the downsizing warning |
 | `account-modal.tsx` | New / Edit account incl. Parent / Child and the Days-to-Renewal suggestion |
-| `rule-builder.tsx`, `rule-row.tsx` | AND/OR condition builder and rule list rows |
+| `rule-builder.tsx`, `rule-row.tsx` | Rule type (metric / score drop), AND/OR condition builder, recommended action, raise-alert box; rule list rows |
+| `alerts-table.tsx`, `alert-actions.tsx` | Alert table with severity and status pills; Acknowledge / Resolve / Suppress / Reopen buttons and forms |
 | `metric-form.tsx`, `metric-input.tsx`, `metric-row.tsx`, `inline-metric.tsx` | Metric registry and value editors |
 | `charts.tsx` | SVG donut, bars and lists for the Dashboard |
 | `audit-table.tsx`, `ui.tsx`, `nav-link.tsx`, `print-button.tsx` | Tables, badges, page headers, dates in IST, navigation, print |
@@ -488,7 +527,7 @@ export async function bulkReassignAccountsAction(_: ActionResult, fd: FormData):
 | First Super Admin | Set `SUPERADMIN_PASSWORD`, or read the one-time password printed once at first start; password change and authenticator set-up follow |
 | Backup / verify / restore | `npm run db:backup` · `npm run db:restore-test` · `node scripts/restore.mjs <folder> --yes` |
 | Super Admin recovery | `scripts\Recover-Super-Admin.cmd` |
-| Security test pack | `node tests/security/run-all.mjs` (phases 1–4, 6, 7) · `node tests/security/run-all.mjs scale` (phase 5) · after a build |
+| Security test pack | `node tests/security/run-all.mjs` (phases 1–4 and 6–13) · `node tests/security/run-all.mjs scale` (phase 5) · after a build |
 | Tester copy online | `start-retentia-tester.ps1` / `stop-retentia-tester.ps1` (port 3100 + Cloudflare quick tunnel; Admin Manual Section 6) |
 | Documents | `node docs/tools/build-manual.mjs <file.md>` → PDF + DOCX |
 
@@ -506,6 +545,11 @@ export async function bulkReassignAccountsAction(_: ActionResult, fd: FormData):
 | 6 | `phase6-fixes.mjs` | Proof of each security fix (C1, C2, MFA, H1–H6, duplicates, numbers) |
 | 7 | `phase7-observations.mjs` | Proof of each observation fix (OBS-0001, 0006, 0007, 0008, 0009, 0014, 0413) |
 | 8 | `phase8-renewal-countdown.mjs` | Days to Renewal has one source: form, inline editor and import cannot type over the countdown; typing works without a Renewal Date. 14 checks |
+| 9 | `phase9-recommendations.mjs` | Recommended action saved, limited, shown on the account page and in the Digest and its export; starter text. 12 checks |
+| 10 | `phase10-categories.mjs` | Metric categories: form, validation, starter categories, rule category (most frequent, tie), drivers by category on the account page and Dashboard, unit filter and CSM visibility. 18 checks |
+| 11 | `phase11-alerts.mjs` | Alert workflow: open, one active per rule, acknowledge / resolve / suppress / reopen rules, auto-resolve, suppression end, visibility and isolation, audit, badge, tile, Digest. 52 checks |
+| 12 | `phase12-score-drop.mjs` | Score-drop rules: validation, peak-in-window maths, no points, flag, one alert while the drop lasts, auto-close on recovery, editing X and N, deactivation, independent re-calculation. 27 checks |
+| 13 | `phase13-migration.mjs` | Upgrade of a database built from the schema before 17 Dec: columns, alerts table, categories, raise_alert only on flagged rules, no rule added or changed, rescore and alerts on first visit, idempotent reopen. 13 checks |
 | – | `tests/repo-files-not-ignored.mjs` | No source file under app/, lib/, components/, scripts/ is hidden by `.gitignore` |
 
 The pack was introduced with 604 checks (commit `9f2a1f2`) and grew with every fix.
@@ -563,12 +607,19 @@ The pack was introduced with 604 checks (commit `9f2a1f2`) and grew with every f
 | 31 | `54af00f` | Days to Renewal has one source per account (read-only countdown while a Renewal Date is set); phase 8 test, 14 checks |
 | 32 | `7c995b3` | **OBS-0413** Clearer lock message, *Locked until* badges, Unlock buttons (Company Admin and Super Admin), audited |
 | 33 | `c60612e` | Observation tracker: OBS-0413 status |
+| 34 | `185ceb6` | Documentation: Days to Renewal countdown and OBS-0413 Unlock in all manuals |
+| 35 | `ededba4` | **Feature A** Recommended action per health rule: rule editor and list, *Health score explained*, Digest column and export; starter texts. Phase 9, 12 checks |
+| 36 | `2e20abf` | **Feature B** Metric categories (registry, form, badge), *Drivers by category* on the account page, *Health drivers by category* on the Dashboard; starter categories and a one-off migration for existing metrics. Phase 10, 18 checks |
+| 37 | `40dd2b9` | **Feature C** Alert workflow: `alerts` table, `syncAlerts` in the scoring transaction, Alerts page with filters and badge, acknowledge / resolve / suppress / reopen with audit, account-page section, Dashboard tile, Digest section and *Open Alerts* export sheet. Phase 11, 52 checks |
+| 38 | `4b66c41` | **Feature D** Score-drop (trend) rules and alerts, daily rescore (`ensureFreshScores`, `SCORING_VERSION`), starter score-drop rule; migration test. Phases 12–13, 40 checks |
+| 39 | (next commit) | Documentation: User Guide 1.4, Admin Manual (17 Dec evening), this blueprint 1.1, screenshots 64–77 (`docs/tools/capture-alerts-20261217.mjs`) |
 
 ### 6.3 Outside the repository (17 December 2026)
 
 - **Tester hosting:** a separate checkout (`retentia-tester`) with its own demo database runs on port 3100 and is published through a Cloudflare quick tunnel by `start-retentia-tester.ps1` / `stop-retentia-tester.ps1`.
 - **GitHub:** the repository was pushed to a private GitHub repository.
-- **Documentation:** Admin Manual (17 Dec edition), Customer User Guide 1.3, this blueprint and the source code listing.
+- **Documentation:** Admin Manual (17 Dec evening edition), Customer User Guide 1.4, this blueprint 1.1 and the source code listing.
+- **Live database upgrade (17 Dec, 20:33 IST):** a verified backup (`data/backups/backup-2026-12-17T20-33-04-IST`) was taken before the first start of the new code; migrations 8–11 then ran on the live database.
 
 ---
 
@@ -578,7 +629,7 @@ The pack was introduced with 604 checks (commit `9f2a1f2`) and grew with every f
 |---|---|---|
 | Scale | One Node.js process and one SQLite file | Fine for a pilot and small fleets; many simultaneous large companies would need a server database or several processes with a shared database |
 | Security (not in the fix scope) | bcrypt cost 10 (12 recommended), session tokens stored unhashed, no absolute session lifetime, other sessions not signed out on a password change, no self-service "forgot password", import UI does not refuse empty or huge files early, inspection views are not logged | From the 16 Dec security review |
-| Product | No e-mail or Slack delivery of the Digest, no task / notes module, no forced password expiry, no user invitation e-mails | By design so far |
+| Product | No e-mail or Slack delivery of the Digest or of alerts, no metrics API, no per-date metric value history (score history only), no task / notes module, no forced password expiry, no user invitation e-mails | By design so far |
 | UI | Accounts list: the **Clear** link was client-side in an earlier build and kept stale select values (reported 15 Dec; the new `FilterBar` resets all fields) | Re-check after any filter change |
 | Data | A demo Company Admin in the live database still uses an initial password that appeared in the 14 Dec manual | Left as is by decision; to be changed at that user's first sign-in |
 | Time zone | "Today" is fixed to India time | Make it a company setting before serving clients in other time zones |

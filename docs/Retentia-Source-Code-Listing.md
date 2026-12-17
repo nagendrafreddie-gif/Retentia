@@ -5,7 +5,7 @@
 # Retentia Source Code Listing
 
 > **Companion to:** *Retentia Technical Blueprint* (Part 4 explains the structure)
-> **Snapshot:** working tree of 17 December 2026 (git `283833a` plus the profile-photo route that `.gitignore` currently excludes) · 107 files · 8,545 lines
+> **Snapshot:** working tree of 17 December 2026 (git `283833a` plus the profile-photo route that `.gitignore` currently excludes) · 114 files · 9,435 lines
 > **Not included:** tests (`tests/security`), demo/video scripts, generated files, dependencies. Password-like literals are shown as `[redacted]`.
 
 ## Contents
@@ -19,14 +19,15 @@
 | `tsconfig.json` | 41 |
 | `postcss.config.mjs` | 1 |
 | `app/actions/accounts.ts` | 228 |
+| `app/actions/alerts.ts` | 85 |
 | `app/actions/auth.ts` | 168 |
-| `app/actions/config.ts` | 197 |
+| `app/actions/config.ts` | 218 |
 | `app/actions/import.ts` | 184 |
 | `app/actions/org.ts` | 362 |
 | `app/actions/platform.ts` | 235 |
 | `app/actions/profile.ts` | 115 |
 | `app/api/accounts/export/route.ts` | 29 |
-| `app/api/digest/export/route.ts` | 23 |
+| `app/api/digest/export/route.ts` | 24 |
 | `app/api/template/route.ts` | 36 |
 | `app/globals.css` | 42 |
 | `app/layout.tsx` | 16 |
@@ -44,22 +45,25 @@
 | `app/set-password/page.tsx` | 28 |
 | `app/set-password/set-password-form.tsx` | 31 |
 | `app/uploads/avatars/[file]/route.ts` | 29 |
-| `app/w/accounts/[id]/page.tsx` | 255 |
+| `app/w/accounts/[id]/page.tsx` | 312 |
 | `app/w/accounts/page.tsx` | 174 |
 | `app/w/admin/audit/page.tsx` | 24 |
 | `app/w/admin/import/page.tsx` | 21 |
 | `app/w/admin/metrics/page.tsx` | 38 |
 | `app/w/admin/org/page.tsx` | 133 |
-| `app/w/admin/rules/page.tsx` | 47 |
+| `app/w/admin/rules/page.tsx` | 51 |
 | `app/w/admin/settings/page.tsx` | 35 |
 | `app/w/admin/users/[id]/page.tsx` | 135 |
 | `app/w/admin/users/page.tsx` | 84 |
-| `app/w/dashboard/page.tsx` | 265 |
-| `app/w/digest/page.tsx` | 87 |
-| `app/w/layout.tsx` | 83 |
+| `app/w/alerts/page.tsx` | 57 |
+| `app/w/dashboard/page.tsx` | 293 |
+| `app/w/digest/page.tsx` | 97 |
+| `app/w/layout.tsx` | 91 |
 | `app/w/page.tsx` | 119 |
 | `app/w/profile/page.tsx` | 69 |
 | `components/account-modal.tsx` | 187 |
+| `components/alert-actions.tsx` | 51 |
+| `components/alerts-table.tsx` | 58 |
 | `components/audit-table.tsx` | 42 |
 | `components/avatar-picker.tsx` | 81 |
 | `components/avatar.tsx` | 61 |
@@ -71,25 +75,28 @@
 | `components/forms.tsx` | 101 |
 | `components/importer.tsx` | 410 |
 | `components/inline-metric.tsx` | 44 |
-| `components/metric-form.tsx` | 33 |
+| `components/metric-form.tsx` | 38 |
 | `components/metric-input.tsx` | 27 |
-| `components/metric-row.tsx` | 39 |
+| `components/metric-row.tsx` | 41 |
 | `components/nav-link.tsx` | 16 |
 | `components/plan-seat-fields.tsx` | 41 |
 | `components/print-button.tsx` | 21 |
-| `components/rule-builder.tsx` | 135 |
-| `components/rule-row.tsx` | 28 |
+| `components/rule-builder.tsx` | 181 |
+| `components/rule-row.tsx` | 30 |
 | `components/ui.tsx` | 54 |
 | `lib/accounts.ts` | 41 |
+| `lib/alert-shared.ts` | 46 |
+| `lib/alerts.ts` | 127 |
 | `lib/audit.ts` | 32 |
-| `lib/auth.ts` | 200 |
+| `lib/auth.ts` | 202 |
 | `lib/avatars.ts` | 26 |
 | `lib/bu.ts` | 68 |
+| `lib/categories.ts` | 36 |
 | `lib/constants.ts` | 4 |
 | `lib/countries.ts` | 115 |
 | `lib/dates.ts` | 97 |
-| `lib/db.ts` | 138 |
-| `lib/digest.ts` | 89 |
+| `lib/db.ts` | 199 |
+| `lib/digest.ts` | 106 |
 | `lib/hierarchy-shared.ts` | 23 |
 | `lib/hierarchy.ts` | 92 |
 | `lib/login-guard.ts` | 107 |
@@ -100,18 +107,18 @@
 | `lib/renewal-sync.ts` | 70 |
 | `lib/renewal.ts` | 28 |
 | `lib/retention.ts` | 126 |
-| `lib/schema.sql` | 201 |
+| `lib/schema.sql` | 245 |
 | `lib/scope.ts` | 73 |
-| `lib/scoring.ts` | 133 |
+| `lib/scoring.ts` | 217 |
 | `lib/session-config.ts` | 36 |
 | `lib/status.ts` | 30 |
-| `lib/tenant-setup.ts` | 55 |
+| `lib/tenant-setup.ts` | 63 |
 | `lib/text-input.ts` | 53 |
 | `lib/totp.ts` | 57 |
-| `lib/types.ts` | 54 |
+| `lib/types.ts` | 79 |
 | `lib/xlsx-server.ts` | 36 |
 | `scripts/init-db.mjs` | 48 |
-| `scripts/seed-demo.mjs` | 146 |
+| `scripts/seed-demo.mjs` | 151 |
 | `scripts/backup.mjs` | 102 |
 | `scripts/restore-test.mjs` | 60 |
 | `scripts/restore.mjs` | 36 |
@@ -598,6 +605,98 @@ export async function bulkReassignAccountsAction(_: ActionResult, fd: FormData):
 }
 ```
 
+### app/actions/alerts.ts
+
+85 lines
+
+```ts
+"use server";
+import { revalidatePath } from "next/cache";
+import { db } from "@/lib/db";
+import { requireTenant, type TenantCtx } from "@/lib/auth";
+import { canSeeAccount } from "@/lib/scope";
+import { audit } from "@/lib/audit";
+import { addDays, todayIn } from "@/lib/dates";
+import { fieldLengthError } from "@/lib/text-input";
+import { ALERT_NOTES_MAX, RESOLUTION_TYPES, SUPPRESS_MAX_DAYS, SUPPRESS_REASONS, type Alert, type AlertStatus } from "@/lib/alert-shared";
+import type { ActionResult } from "@/lib/types";
+
+const str = (fd: FormData | undefined, k: string) => String(fd?.get(k) ?? "").trim();
+const LIMITS = { notes: ALERT_NOTES_MAX };
+
+/** The alert, only when it is in the user's company AND on an account the user can see. */
+function load(ctx: TenantCtx, id: number): Alert | null {
+  if (!Number.isInteger(id)) return null;
+  const a = db().prepare("SELECT * FROM alerts WHERE id = ? AND tenant_id = ?").get(id, ctx.tenant.id) as Alert | undefined;
+  return a && canSeeAccount(ctx, a.account_id) ? a : null;
+}
+
+function done(ctx: TenantCtx, a: Alert, action: string, details: Record<string, unknown>, ok: string): ActionResult {
+  audit(ctx, "company", action, { alert: a.id, rule: a.rule_name, ...details }, { accountId: a.account_id });
+  revalidatePath("/w", "layout");
+  return { ok };
+}
+
+const wrongState = (a: Alert, allowed: AlertStatus[]) => !allowed.includes(a.status);
+
+export async function acknowledgeAlertAction(id: number, _: ActionResult, _fd?: FormData): Promise<ActionResult> {
+  const ctx = await requireTenant();
+  const a = load(ctx, id);
+  if (!a) return { error: "Alert not found." };
+  if (wrongState(a, ["open"])) return { error: `This alert is ${a.status}; only an open alert can be acknowledged.` };
+  db().prepare("UPDATE alerts SET status = 'acknowledged', acknowledged_at = datetime('now'), acknowledged_by = ?, updated_at = datetime('now') WHERE id = ? AND tenant_id = ?")
+    .run(ctx.user.id, a.id, ctx.tenant.id);
+  return done(ctx, a, "alert.acknowledge", {}, "Acknowledged.");
+}
+
+export async function resolveAlertAction(id: number, _: ActionResult, fd: FormData): Promise<ActionResult> {
+  { const tooLong = fieldLengthError(fd, LIMITS); if (tooLong) return { error: tooLong }; }
+  const ctx = await requireTenant();
+  const a = load(ctx, id);
+  if (!a) return { error: "Alert not found." };
+  if (wrongState(a, ["open", "acknowledged", "suppressed"])) return { error: `This alert is already ${a.status}.` };
+  const type = str(fd, "resolution_type"), notes = str(fd, "notes");
+  if (!(RESOLUTION_TYPES as readonly string[]).includes(type)) return { error: "Choose how the alert was resolved." };
+  if (!notes) return { error: "Add a note: what was done, or why it is closed." };
+  db().prepare(
+    `UPDATE alerts SET status = 'resolved', resolved_at = datetime('now'), resolved_by = ?, resolution_type = ?, resolution_notes = ?,
+       auto_closed = 0, updated_at = datetime('now') WHERE id = ? AND tenant_id = ?`
+  ).run(ctx.user.id, type, notes, a.id, ctx.tenant.id);
+  return done(ctx, a, "alert.resolve", { resolution: type, notes }, `Resolved (${type}).`);
+}
+
+export async function suppressAlertAction(id: number, _: ActionResult, fd: FormData): Promise<ActionResult> {
+  { const tooLong = fieldLengthError(fd, LIMITS); if (tooLong) return { error: tooLong }; }
+  const ctx = await requireTenant();
+  const a = load(ctx, id);
+  if (!a) return { error: "Alert not found." };
+  if (wrongState(a, ["open", "acknowledged"])) return { error: `This alert is ${a.status}; only an open or acknowledged alert can be suppressed.` };
+  const reason = str(fd, "reason"), notes = str(fd, "notes"), until = str(fd, "until");
+  if (!(SUPPRESS_REASONS as readonly string[]).includes(reason)) return { error: "Choose a reason for suppressing." };
+  if (!notes) return { error: "Add a note explaining the suppression." };
+  const today = todayIn();
+  if (until && (!/^\d{4}-\d{2}-\d{2}$/.test(until) || until < today || until > addDays(today, SUPPRESS_MAX_DAYS)))
+    return { error: `"Suppress until" must be a date from today up to ${SUPPRESS_MAX_DAYS} days ahead, or left empty (until the rule stops firing).` };
+  db().prepare(
+    `UPDATE alerts SET status = 'suppressed', suppressed_at = datetime('now'), suppressed_by = ?, suppression_reason = ?, suppression_notes = ?,
+       suppressed_until = ?, updated_at = datetime('now') WHERE id = ? AND tenant_id = ?`
+  ).run(ctx.user.id, reason, notes, until || null, a.id, ctx.tenant.id);
+  return done(ctx, a, "alert.suppress", { reason, notes, until: until || "until it clears" }, until ? `Suppressed until ${until}.` : "Suppressed until the rule stops firing.");
+}
+
+export async function reopenAlertAction(id: number, _: ActionResult, _fd?: FormData): Promise<ActionResult> {
+  const ctx = await requireTenant();
+  const a = load(ctx, id);
+  if (!a) return { error: "Alert not found." };
+  if (wrongState(a, ["resolved", "suppressed"])) return { error: `This alert is already ${a.status}.` };
+  if (a.rule_id != null && db().prepare("SELECT 1 FROM alerts WHERE account_id = ? AND rule_id = ? AND status IN ('open','acknowledged') AND id != ?").get(a.account_id, a.rule_id, a.id))
+    return { error: "A newer alert for this rule is already open on this account." };
+  db().prepare("UPDATE alerts SET status = 'open', acknowledged_at = NULL, acknowledged_by = NULL, auto_closed = 0, updated_at = datetime('now') WHERE id = ? AND tenant_id = ?")
+    .run(a.id, ctx.tenant.id);
+  return done(ctx, a, "alert.reopen", { was: a.status }, "Reopened.");
+}
+```
+
 ### app/actions/auth.ts
 
 168 lines
@@ -775,17 +874,18 @@ export async function changeOwnPasswordAction(_: ActionResult, fd: FormData): Pr
 
 ### app/actions/config.ts
 
-197 lines
+218 lines
 
 ```ts
 "use server";
 import { revalidatePath } from "next/cache";
 import { db } from "@/lib/db";
 import { requireTenantAdmin } from "@/lib/auth";
-import { fieldLengthError, lengthError } from "@/lib/text-input";
+import { fieldLengthError, formulaError, lengthError, TEXT_LIMITS } from "@/lib/text-input";
 import { audit } from "@/lib/audit";
 import { rescoreMessage, rescoreTenant } from "@/lib/scoring";
 import { comparatorsFor, isNumericFormat, metricOptions, nodeMetricIds } from "@/lib/metric-utils";
+import { isMetricCategory } from "@/lib/categories";
 import type { ActionResult, ConditionNode, Metric, MetricFormat, Rule } from "@/lib/types";
 
 const str = (fd: FormData, k: string) => String(fd.get(k) ?? "").trim();
@@ -801,7 +901,9 @@ function readMetricForm(fd: FormData) {
   const editable_by = str(fd, "editable_by") === "csm" ? "csm" : "admin";
   const options = format === "picklist" ? str(fd, "options").split(/[\n,]/).map((s) => s.trim()).filter(Boolean) : [];
   if (format === "picklist" && options.length < 2) throw new Error("A picklist needs at least two options (comma or newline separated).");
-  return { name, format, kind, direction, editable_by, options, description: str(fd, "description") };
+  const category = str(fd, "category") || "other";
+  if (!isMetricCategory(category)) throw new Error("Choose a category.");
+  return { name, format, kind, direction, editable_by, options, description: str(fd, "description"), category };
 }
 
 export async function createMetricAction(_: ActionResult, fd: FormData): Promise<ActionResult & { metric?: Metric }> {
@@ -811,8 +913,8 @@ export async function createMetricAction(_: ActionResult, fd: FormData): Promise
     const m = readMetricForm(fd);
     if (db().prepare("SELECT 1 FROM metrics WHERE tenant_id = ? AND name = ?").get(ctx.tenant.id, m.name)) return { error: `Metric "${m.name}" already exists.` };
     const order = (db().prepare("SELECT COALESCE(MAX(sort_order), -1) + 1 n FROM metrics WHERE tenant_id = ?").get(ctx.tenant.id) as { n: number }).n;
-    const r = db().prepare("INSERT INTO metrics (tenant_id, name, kind, format, options_json, direction, editable_by, description, sort_order) VALUES (?,?,?,?,?,?,?,?,?)")
-      .run(ctx.tenant.id, m.name, m.kind, m.format, JSON.stringify(m.options), m.direction, m.editable_by, m.description, order);
+    const r = db().prepare("INSERT INTO metrics (tenant_id, name, kind, format, options_json, direction, editable_by, description, sort_order, category) VALUES (?,?,?,?,?,?,?,?,?,?)")
+      .run(ctx.tenant.id, m.name, m.kind, m.format, JSON.stringify(m.options), m.direction, m.editable_by, m.description, order, m.category);
     audit(ctx, "company", "metric.create", { ...m, options: m.options.join(", ") });
     revalidatePath("/w", "layout");
     const metric = db().prepare("SELECT * FROM metrics WHERE id = ?").get(r.lastInsertRowid) as Metric;
@@ -831,8 +933,8 @@ export async function updateMetricAction(metricId: number, _: ActionResult, fd: 
     const m = readMetricForm(fd);
     if (db().prepare("SELECT 1 FROM metrics WHERE tenant_id = ? AND name = ? AND id != ?").get(ctx.tenant.id, m.name, metricId)) return { error: "Name already used." };
     const formatChanged = old.format !== m.format && !(isNumericFormat(old.format) && isNumericFormat(m.format));
-    db().prepare("UPDATE metrics SET name=?, kind=?, format=?, options_json=?, direction=?, editable_by=?, description=? WHERE id = ? AND tenant_id = ?")
-      .run(m.name, m.kind, m.format, JSON.stringify(m.options), m.direction, m.editable_by, m.description, metricId, ctx.tenant.id);
+    db().prepare("UPDATE metrics SET name=?, kind=?, format=?, options_json=?, direction=?, editable_by=?, description=?, category=? WHERE id = ? AND tenant_id = ?")
+      .run(m.name, m.kind, m.format, JSON.stringify(m.options), m.direction, m.editable_by, m.description, m.category, metricId, ctx.tenant.id);
     let cleared = 0;
     if (formatChanged) cleared = db().prepare("DELETE FROM metric_values WHERE metric_id = ?").run(metricId).changes;
     else if (m.format === "picklist") {
@@ -899,32 +1001,50 @@ function validateNode(node: ConditionNode, metrics: Map<number, Metric>, depth =
   } else if (!["Yes", "No"].includes(node.value)) throw new Error(`Choose Yes or No for ${m.name}.`);
 }
 
-export async function saveRuleAction(ruleId: number | null, payload: { name: string; points: number; flag: string; active: boolean; condition: ConditionNode }): Promise<ActionResult> {
+export async function saveRuleAction(ruleId: number | null, payload: { name: string; points: number; flag: string; active: boolean; condition: ConditionNode; recommendation?: string; raise_alert?: boolean;
+  /** "score_drop": alert when health falls by drop_points (1-100) within lookback_days (1-365); no points, no condition */
+  kind?: "metric" | "score_drop"; drop_points?: number; lookback_days?: number;
+}): Promise<ActionResult> {
   const ctx = await requireTenantAdmin();
   const t = ctx.tenant.id;
   const metrics = new Map((db().prepare("SELECT * FROM metrics WHERE tenant_id = ?").all(t) as Metric[]).map((m) => [m.id, m]));
+  const drop = payload.kind === "score_drop";
+  if (payload.kind != null && payload.kind !== "metric" && !drop) return { error: "Invalid rule type." };
   try {
     if (!payload.name?.trim()) throw new Error("Rule name is required.");
     { const e = lengthError("Rule name", payload.name.trim()); if (e) throw new Error(e + "."); }
-    if (JSON.stringify(payload.condition ?? null).length > 20000) throw new Error("This rule has too many conditions.");
-    if (!Number.isFinite(payload.points) || Math.abs(payload.points) > 1000) throw new Error("Points must be a number.");
     if (!["none", "yellow", "red"].includes(payload.flag)) throw new Error("Invalid flag.");
-    validateNode(payload.condition, metrics);
+    if (drop) {
+      const x = Number(payload.drop_points), n = Number(payload.lookback_days);
+      if (!Number.isInteger(x) || x < 1 || x > 100) throw new Error("The drop must be a whole number of points from 1 to 100.");
+      if (!Number.isInteger(n) || n < 1 || n > 365) throw new Error("The period must be a whole number of days from 1 to 365.");
+    } else {
+      if (JSON.stringify(payload.condition ?? null).length > 20000) throw new Error("This rule has too many conditions.");
+      if (!Number.isFinite(payload.points) || Math.abs(payload.points) > 1000) throw new Error("Points must be a number.");
+      validateNode(payload.condition, metrics);
+    }
   } catch (e) {
     return { error: (e as Error).message };
   }
-  const json = JSON.stringify(payload.condition);
-  const points = Math.round(payload.points);
+  const recommendation = String(payload.recommendation ?? "").trim();
+  { const e = lengthError("Recommended action", recommendation, TEXT_LIMITS.recommendation) ?? formulaError("Recommended action", recommendation); if (e) return { error: e.replace(/\.?$/, ".") }; }
+  // a score-drop rule has no condition and gives no points; it always raises an alert
+  const json = drop ? JSON.stringify({ type: "group", op: "AND", children: [] }) : JSON.stringify(payload.condition);
+  const points = drop ? 0 : Math.round(payload.points);
+  const kind = drop ? "score_drop" : "metric";
+  const dropPoints = drop ? Number(payload.drop_points) : null, lookback = drop ? Number(payload.lookback_days) : null;
+  // not given (older callers): rules that flag Amber/Red raise alerts
+  const raise = drop || (payload.raise_alert ?? payload.flag !== "none") ? 1 : 0;
   if (ruleId) {
-    const r = db().prepare("UPDATE rules SET name=?, condition_json=?, points=?, flag=?, active=? WHERE id = ? AND tenant_id = ?")
-      .run(payload.name.trim(), json, points, payload.flag, payload.active ? 1 : 0, ruleId, t);
+    const r = db().prepare("UPDATE rules SET name=?, condition_json=?, points=?, flag=?, active=?, recommendation=?, raise_alert=?, kind=?, drop_points=?, lookback_days=? WHERE id = ? AND tenant_id = ?")
+      .run(payload.name.trim(), json, points, payload.flag, payload.active ? 1 : 0, recommendation, raise, kind, dropPoints, lookback, ruleId, t);
     if (!r.changes) return { error: "Rule not found." };
   } else {
     const order = (db().prepare("SELECT COALESCE(MAX(sort_order), -1) + 1 n FROM rules WHERE tenant_id = ?").get(t) as { n: number }).n;
-    ruleId = Number(db().prepare("INSERT INTO rules (tenant_id, name, condition_json, points, flag, active, sort_order) VALUES (?,?,?,?,?,?,?)")
-      .run(t, payload.name.trim(), json, points, payload.flag, payload.active ? 1 : 0, order).lastInsertRowid);
+    ruleId = Number(db().prepare("INSERT INTO rules (tenant_id, name, condition_json, points, flag, active, sort_order, recommendation, raise_alert, kind, drop_points, lookback_days) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)")
+      .run(t, payload.name.trim(), json, points, payload.flag, payload.active ? 1 : 0, order, recommendation, raise, kind, dropPoints, lookback).lastInsertRowid);
   }
-  audit(ctx, "company", "rule.save", { rule: payload.name, points, flag: payload.flag, active: payload.active });
+  audit(ctx, "company", "rule.save", { rule: payload.name, kind, ...(drop ? { drop_points: dropPoints, lookback_days: lookback } : { points }), flag: payload.flag, active: payload.active, recommendation, raise_alert: !!raise });
   const rs = await rescoreTenant(t);
   revalidatePath("/w", "layout");
   return { ok: rs.background ? `Rule saved. ${rescoreMessage(rs)}` : `Rule saved. ${rs.count} account score(s) recalculated.` };
@@ -1939,7 +2059,7 @@ export async function GET(req: Request) {
 
 ### app/api/digest/export/route.ts
 
-23 lines
+24 lines
 
 ```ts
 import { getCtx, type TenantCtx } from "@/lib/auth";
@@ -1961,6 +2081,7 @@ export async function GET(req: Request) {
   }
   return xlsxResponse(sheets, `${base}.xlsx`, {
     "Risks & Score Drops": ["Account", "Owner", "Status", "Score"],
+    "Open Alerts": ["Account", "Owner", "Severity", "Status", "Alert", "Recommended action"],
     "Upcoming Renewals": ["Account", "Owner", "Renewal Date"],
     "Stale Manual Fields": ["Account", "Owner", "Field", "Last updated"],
   });
@@ -2781,7 +2902,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ file: s
 
 ### app/w/accounts/[id]/page.tsx
 
-255 lines
+312 lines
 
 ```tsx
 import Link from "next/link";
@@ -2801,6 +2922,10 @@ import { AuditTable, type AuditRow } from "@/components/audit-table";
 import { ConfirmSubmit } from "@/components/forms";
 import { deleteAccountAction } from "@/app/actions/accounts";
 import type { Explain } from "@/lib/types";
+import { ruleCategories, trendSummary } from "@/lib/scoring";
+import { CATEGORY_LABEL, METRIC_CATEGORIES, type MetricCategory } from "@/lib/categories";
+import { scopedAlerts } from "@/lib/alerts";
+import { AlertsTable } from "@/components/alerts-table";
 import { flagLabel, statusFromParam, statusLabel } from "@/lib/status";
 
 export default async function AccountDetail({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ seg?: string; hs?: string }> }) {
@@ -2816,6 +2941,20 @@ export default async function AccountDetail({ params, searchParams }: { params: 
   const lites = metricLites(ctx, metrics);
   const vals = valuesByAccount(ctx.tenant.id, [id]).get(id) ?? new Map();
   const ex: Explain | null = a.explain_json ? JSON.parse(a.explain_json) : null;
+  // the rule's current recommended action (older explanations were stored before rules had one)
+  const recOf = new Map((db().prepare("SELECT id, recommendation FROM rules WHERE tenant_id = ?").all(ctx.tenant.id) as { id: number; recommendation: string }[]).map((r) => [r.id, r.recommendation]));
+  // Drivers by category: points lost and gained per metric category of the fired rules
+  const catNow = ruleCategories(ctx.tenant.id);
+  const byCat = new Map<MetricCategory, { lost: number; gained: number }>();
+  for (const f of ex?.fired ?? []) {
+    const c = f.category ?? catNow.get(f.ruleId) ?? "other";
+    const e = byCat.get(c) ?? { lost: 0, gained: 0 };
+    if (f.points < 0) e.lost += f.points; else e.gained += f.points;
+    byCat.set(c, e);
+  }
+  const drivers = METRIC_CATEGORIES.filter((c) => byCat.has(c)).map((c) => ({ c, ...byCat.get(c)! })).sort((x, y) => x.lost - y.lost);
+  const alertsNow = scopedAlerts(ctx, { account: id, status: "active" });
+  const alertsPast = scopedAlerts(ctx, { account: id, status: "all" }, 40).filter((x) => x.status === "resolved" || x.status === "suppressed");
   const history = db().prepare("SELECT score, status, recorded_at FROM score_history WHERE account_id = ? ORDER BY id DESC LIMIT 12").all(id) as { score: number; status: "green" | "yellow" | "red"; recorded_at: string }[];
   const audit = db().prepare("SELECT l.* FROM audit_log l WHERE l.account_id = ? AND l.tenant_id = ? ORDER BY l.id DESC LIMIT 100").all(id, ctx.tenant.id) as AuditRow[];
   const shared = db().prepare(
@@ -2884,15 +3023,40 @@ export default async function AccountDetail({ params, searchParams }: { params: 
           </div>
           {!ex ? <p className="muted">Not scored yet. Add metric values or click Recalculate All Scores.</p> : (
             <div className="font-mono text-sm">
+              {drivers.length > 0 && (
+                <div className="mb-3 font-sans" aria-label="Drivers by category">
+                  <div className="label">Drivers by category</div>
+                  <div className="flex flex-wrap gap-2">
+                    {drivers.map((d) => (
+                      <div key={d.c} className="rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs">
+                        <span className="font-semibold text-slate-700">{CATEGORY_LABEL[d.c]}</span>
+                        {d.lost < 0 && <span className="ml-2 font-mono text-rose-600">{d.lost}</span>}
+                        {d.gained > 0 && <span className="ml-2 font-mono text-emerald-600">+{d.gained}</span>}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
               <div className="flex justify-between border-b border-slate-100 py-1.5"><span>Starting base score</span><span>{ex.base}</span></div>
               {ex.fired.length === 0 && <div className="py-2 font-sans text-sm text-slate-500">No rules fired.</div>}
               {ex.fired.map((f) => (
                 <div key={f.ruleId} className="flex items-start justify-between gap-4 border-b border-slate-100 py-1.5">
                   <div className="font-sans">
-                    <div className="font-medium">{f.name} {f.flag !== "none" && <Pill tone={f.flag === "red" ? "rose" : "amber"}>{flagLabel(f.flag)}</Pill>}</div>
+                    <div className="font-medium">{f.name} {f.flag !== "none" && <Pill tone={f.flag === "red" ? "rose" : "amber"}>{flagLabel(f.flag)}</Pill>} <span className="text-[11px] font-normal text-slate-400">{CATEGORY_LABEL[f.category ?? catNow.get(f.ruleId) ?? "other"]}</span></div>
                     <div className="text-xs text-slate-500">IF {f.reason}</div>
+                    {(recOf.get(f.ruleId) ?? f.recommendation) && <div className="mt-0.5 text-xs text-indigo-700"><span className="font-semibold">Recommended action:</span> {recOf.get(f.ruleId) ?? f.recommendation}</div>}
                   </div>
                   <span className={f.points < 0 ? "text-rose-600" : f.points > 0 ? "text-emerald-600" : ""}>{f.points > 0 ? "+" : ""}{f.points}</span>
+                </div>
+              ))}
+              {(ex.trend ?? []).map((tr) => (
+                <div key={`t${tr.ruleId}`} className="flex items-start justify-between gap-4 border-b border-slate-100 bg-rose-50/40 py-1.5" data-trend-alert={tr.ruleId}>
+                  <div className="font-sans">
+                    <div className="font-medium">Trend alert: {tr.name} {tr.flag !== "none" && <Pill tone={tr.flag === "red" ? "rose" : "amber"}>{flagLabel(tr.flag)}</Pill>}</div>
+                    <div className="text-xs text-slate-500">{trendSummary(tr)}</div>
+                    {(recOf.get(tr.ruleId) ?? tr.recommendation) && <div className="mt-0.5 text-xs text-indigo-700"><span className="font-semibold">Recommended action:</span> {recOf.get(tr.ruleId) ?? tr.recommendation}</div>}
+                  </div>
+                  <span className="text-slate-400" title="Score-drop rules give no points">0</span>
                 </div>
               ))}
               <div className="flex justify-between py-1.5 font-semibold"><span>Final score{ex.rawScore !== ex.score ? ` (clamped from ${ex.rawScore})` : ""}</span><span>{ex.score}</span></div>
@@ -2920,6 +3084,20 @@ export default async function AccountDetail({ params, searchParams }: { params: 
           )}
         </div>
       </div>
+
+      <section id="alerts" className="card p-0">
+        <div className="flex items-baseline justify-between px-5 pt-4">
+          <h2 className="h2">Alerts</h2>
+          <Link className="link text-xs" href="/w/alerts">All alerts →</Link>
+        </div>
+        {alertsNow.length === 0 ? <p className="muted px-5 py-3">No open alerts on this account.</p> : <AlertsTable rows={alertsNow} showAccount={false} />}
+        {alertsPast.length > 0 && (
+          <details className="px-5 pb-4">
+            <summary className="cursor-pointer text-xs text-slate-500 hover:text-indigo-600">History: {alertsPast.length} resolved or suppressed alert(s)</summary>
+            <AlertsTable rows={alertsPast} showAccount={false} />
+          </details>
+        )}
+      </section>
 
       <div className="card p-0">
         <h2 className="h2 px-5 pt-4">Metrics</h2>
@@ -3318,7 +3496,7 @@ export default async function MetricsPage() {
         <h2 className="h2 mb-1">Metrics ({metrics.length})</h2>
         {metrics.length === 0 ? <p className="muted">No metrics defined.</p> : metrics.map((m) => (
           <MetricRow key={m.id} used={usage.get(m.id) ?? 0}
-            m={{ id: m.id, name: m.name, kind: m.kind, format: m.format, direction: m.direction, editable_by: m.editable_by, options: metricOptions(m), description: m.description, values: counts.get(m.id) ?? 0 }} />
+            m={{ id: m.id, name: m.name, kind: m.kind, format: m.format, direction: m.direction, editable_by: m.editable_by, options: metricOptions(m), description: m.description, values: counts.get(m.id) ?? 0, category: m.category }} />
         ))}
       </div>
     </div>
@@ -3468,7 +3646,7 @@ export default async function OrgPage() {
 
 ### app/w/admin/rules/page.tsx
 
-47 lines
+51 lines
 
 ```tsx
 import { requireTenantAdmin } from "@/lib/auth";
@@ -3490,7 +3668,10 @@ export default async function RulesPage() {
   const rules = db().prepare("SELECT * FROM rules WHERE tenant_id = ? ORDER BY sort_order, id").all(ctx.tenant.id) as Rule[];
   const hits = new Map<number, number>();
   (db().prepare("SELECT explain_json FROM accounts WHERE tenant_id = ? AND explain_json IS NOT NULL").all(ctx.tenant.id) as { explain_json: string }[])
-    .forEach((a) => (JSON.parse(a.explain_json) as Explain).fired.forEach((f) => hits.set(f.ruleId, (hits.get(f.ruleId) ?? 0) + 1)));
+    .forEach((a) => {
+      const ex = JSON.parse(a.explain_json) as Explain;
+      [...ex.fired, ...(ex.trend ?? [])].forEach((f) => hits.set(f.ruleId, (hits.get(f.ruleId) ?? 0) + 1));
+    });
   const t = ctx.tenant;
   return (
     <div className="max-w-6xl space-y-6">
@@ -3511,7 +3692,8 @@ export default async function RulesPage() {
           try { cond = JSON.parse(r.condition_json); } catch { cond = { type: "group", op: "AND", children: [] }; }
           return (
             <RuleRow key={r.id} metrics={rb} hits={hits.get(r.id) ?? 0} text={describeNode(cond, mm)}
-              rule={{ id: r.id, name: r.name, points: r.points, flag: r.flag, active: !!r.active, condition: cond }} />
+              rule={{ id: r.id, name: r.name, points: r.points, flag: r.flag, active: !!r.active, condition: cond, recommendation: r.recommendation ?? "", raise_alert: !!r.raise_alert,
+                kind: r.kind ?? "metric", drop_points: r.drop_points, lookback_days: r.lookback_days }} />
           );
         })}
       </div>
@@ -3795,9 +3977,73 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
 }
 ```
 
+### app/w/alerts/page.tsx
+
+57 lines
+
+```tsx
+import { requireTenant } from "@/lib/auth";
+import { lookups } from "@/lib/queries";
+import { activeAlertCounts, scopedAlerts } from "@/lib/alerts";
+import { CATEGORY_LABEL, METRIC_CATEGORIES } from "@/lib/categories";
+import { FilterBar } from "@/components/filter-bar";
+import { PageHeader, Empty } from "@/components/ui";
+import { AlertsTable } from "@/components/alerts-table";
+
+type SP = { status?: string; severity?: string; owner?: string; bu?: string; category?: string; kind?: string };
+
+export default async function AlertsPage({ searchParams }: { searchParams: Promise<SP> }) {
+  const ctx = await requireTenant();
+  const sp = await searchParams;
+  const { users, bus } = lookups(ctx.tenant.id);
+  const rows = scopedAlerts(ctx, sp);
+  const counts = activeAlertCounts(ctx);
+  const active = Object.values(sp).some((v) => v);
+  return (
+    <div className="max-w-7xl space-y-5">
+      <PageHeader
+        title="Alerts"
+        subtitle={`Early warnings raised by health rules and score drops on the accounts in your view. ${counts.total} need action (${counts.red} Red · ${counts.yellow} Amber · ${counts.info} Info). Resolving or suppressing needs a reason; an alert closes by itself when its rule stops firing.`}
+      />
+      <FilterBar active={active} clearHref="/w/alerts">
+        <select name="status" defaultValue={sp.status ?? ""} className="input w-48" aria-label="Status">
+          <option value="">Open + Acknowledged</option><option value="open">Open</option><option value="acknowledged">Acknowledged</option>
+          <option value="suppressed">Suppressed</option><option value="resolved">Resolved</option><option value="all">All statuses</option>
+        </select>
+        <select name="severity" defaultValue={sp.severity ?? ""} className="input w-36" aria-label="Severity">
+          <option value="">All severities</option><option value="red">Red</option><option value="amber">Amber</option><option value="info">Info</option>
+        </select>
+        <select name="owner" defaultValue={sp.owner ?? ""} className="input w-44" aria-label="Owner">
+          <option value="">All owners</option><option value="none">Unassigned</option>
+          {users.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
+        </select>
+        <select name="bu" defaultValue={sp.bu ?? ""} className="input w-52" aria-label="Business unit">
+          <option value="">All business units</option><option value="none">No unit</option>
+          {bus.map((b) => <option key={b.id} value={b.id}>{b.label}</option>)}
+        </select>
+        <select name="category" defaultValue={sp.category ?? ""} className="input w-40" aria-label="Category">
+          <option value="">All categories</option>
+          {METRIC_CATEGORIES.map((c) => <option key={c} value={c}>{CATEGORY_LABEL[c]}</option>)}
+          <option value="none">None (score drops)</option>
+        </select>
+        <select name="kind" defaultValue={sp.kind ?? ""} className="input w-36" aria-label="Type">
+          <option value="">All types</option><option value="rule">Rule alerts</option><option value="score_drop">Score drops</option>
+        </select>
+      </FilterBar>
+      {rows.length === 0 ? <Empty>{active ? "No alerts match these filters." : "No open alerts in your view. 🎉"}</Empty> : (
+        <div className="card p-0">
+          <AlertsTable rows={rows} />
+          {rows.length >= 500 && <p className="muted px-5 pb-4">Showing the first 500. Narrow the filters to see more.</p>}
+        </div>
+      )}
+    </div>
+  );
+}
+```
+
 ### app/w/dashboard/page.tsx
 
-265 lines
+293 lines
 
 ```tsx
 import Link from "next/link";
@@ -3809,6 +4055,9 @@ import { tenantMetrics } from "@/lib/accounts";
 import { buTree } from "@/lib/bu";
 import { statusParam } from "@/lib/status";
 import type { Explain } from "@/lib/types";
+import { ruleCategories } from "@/lib/scoring";
+import { activeAlertCounts } from "@/lib/alerts";
+import { CATEGORY_LABEL, METRIC_CATEGORIES, type MetricCategory } from "@/lib/categories";
 import { PageHeader, Empty, StatusBadge } from "@/components/ui";
 import { familyStats } from "@/lib/hierarchy";
 import { PrintButton } from "@/components/print-button";
@@ -3891,9 +4140,21 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
 
   // 4 · Top fired early-warning drivers + regional / country breakdown
   const fired = new Map<string, { n: number; points: number }>();
+  // health drivers by category: points lost across the accounts in view, and how many accounts lose points there
+  const catNow = ruleCategories(t.id);
+  const catLoss = new Map<MetricCategory, { lost: number; accounts: number }>();
   for (const r of rows) {
     if (!r.explain_json) continue;
     const ex = JSON.parse(r.explain_json) as Explain;
+    const hit = new Set<MetricCategory>();
+    for (const f of ex.fired) {
+      if (f.points >= 0) continue;
+      const c = f.category ?? catNow.get(f.ruleId) ?? "other";
+      const e = catLoss.get(c) ?? { lost: 0, accounts: 0 };
+      e.lost += -f.points;
+      if (!hit.has(c)) { e.accounts++; hit.add(c); }
+      catLoss.set(c, e);
+    }
     for (const f of ex.fired) {
       if (f.points >= 0 && f.flag === "none") continue; // early warnings only: deductions or flags
       const e = fired.get(f.name) ?? { n: 0, points: f.points };
@@ -3902,6 +4163,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   }
   const drivers = [...fired.entries()].sort((a, b) => b[1].n - a[1].n).slice(0, 8)
     .map(([label, e]) => ({ label, value: e.n, sub: `${e.points > 0 ? "+" : ""}${e.points} pts` }));
+  const categoryRows = METRIC_CATEGORIES.filter((c) => catLoss.has(c)).map((c) => ({ c, ...catLoss.get(c)! })).sort((x, y) => y.lost - x.lost);
   const countryOf = new Map(tree.map((b) => [b.id, b.effective_country]));
   const byCountry = new Map<string, StatusCounts>();
   rows.forEach((r) => {
@@ -3939,6 +4201,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
     .sort((x, y) => y.s.arrTotal - x.s.arrTotal || y.s.members - x.s.members || x.p.name.localeCompare(y.p.name))
     .slice(0, 6);
 
+  const alertCounts = activeAlertCounts(ctx, new Set(rows.map((r) => r.id)));
   const fileName = `Retentia-Dashboard-${t.name.replace(/[^A-Za-z0-9]+/g, "-")}-${today}`;
   const kpi = (label: string, value: string | number, sub?: string, tone = "text-slate-900") => (
     <div className="card py-4"><div className="label">{label}</div><div className={`text-2xl font-semibold tabular-nums ${tone}`}>{value}</div>{sub && <div className="mt-0.5 text-xs text-slate-500">{sub}</div>}</div>
@@ -3971,12 +4234,17 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
 
       {rows.length === 0 ? <Empty>No accounts in this view yet.</Empty> : (
         <>
-          <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
+          <div className="grid grid-cols-2 gap-4 md:grid-cols-5">
             {kpi("Accounts", rows.length, `${counts.none} not scored`)}
             {kpi("Avg health score", avg ?? "—", firstTrend != null && lastTrend != null ? `${lastTrend - firstTrend >= 0 ? "▲" : "▼"} ${Math.abs(lastTrend - firstTrend)} over 12 weeks` : undefined)}
             {kpi("At-risk renewals ≤ 90d", atRisk90, "Red or Amber, renewing in 90 days", atRisk90 ? "text-rose-600" : undefined)}
             {arrMetric ? kpi(`${arrMetric.name} at risk ≤ 90d`, money(atRiskArr90), `of ${money(arrTotal)} total ${arrMetric.name}`, atRiskArr90 ? "text-rose-600" : undefined)
               : kpi("Overdue renewals", overdue, "renewal date has passed", overdue ? "text-amber-600" : undefined)}
+            <Link href={`/w/alerts${buSel ? `?bu=${buSel}` : ""}`} className="card block py-4 hover:ring-1 hover:ring-indigo-300" aria-label="Open alerts">
+              <div className="label">Open alerts</div>
+              <div className={`text-2xl font-semibold tabular-nums ${alertCounts.red ? "text-rose-600" : alertCounts.total ? "text-amber-600" : "text-slate-900"}`}>{alertCounts.total}</div>
+              <div className="mt-0.5 text-xs"><span className="text-rose-600">{alertCounts.red} Red</span> · <span className="text-amber-600">{alertCounts.yellow} Amber</span>{alertCounts.info ? <> · <span className="text-slate-500">{alertCounts.info} Info</span></> : null}</div>
+            </Link>
           </div>
 
           <div className="grid gap-6 lg:grid-cols-5">
@@ -4023,17 +4291,23 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
           </div>
 
           <div className="grid gap-6 lg:grid-cols-2">
+            <Panel title="Health drivers by category" subtitle="Total health points lost in each metric category across the accounts in view, and how many accounts lose points there">
+              {categoryRows.length ? <Bars rows={categoryRows.map((r) => ({ label: CATEGORY_LABEL[r.c], value: r.lost, note: `${r.accounts} account${r.accounts === 1 ? "" : "s"}` }))} unit=" pts" />
+                : <p className="muted">No rules are deducting points. 🎉</p>}
+              <TableView head={["Category", "Points lost", "Accounts affected"]} rows={categoryRows.map((r) => [CATEGORY_LABEL[r.c], r.lost, r.accounts])} />
+            </Panel>
+
             <Panel title="Top fired early-warning drivers" subtitle="Rules that deduct points or flag Amber/Red, by number of accounts they fire on">
               {drivers.length ? <Bars rows={drivers} /> : <p className="muted">No early-warning rules are firing. 🎉</p>}
               <TableView head={["Rule", "Accounts", "Points"]} rows={drivers.map((d) => [d.label, d.value, d.sub ?? ""])} />
             </Panel>
-
-            <Panel title="Regional / country breakdown" subtitle="Accounts by the country of their internal business unit (inherited from parent units)">
-              <div className="mb-3"><Legend /></div>
-              <StackedRows rows={countryRows} />
-              <TableView head={["Country", ...STATUS_KEYS.map((k) => STATUS_NAME[k])]} rows={countryRows.map((r) => [r.label, ...STATUS_KEYS.map((k) => r.counts[k])])} />
-            </Panel>
           </div>
+
+          <Panel title="Regional / country breakdown" subtitle="Accounts by the country of their internal business unit (inherited from parent units)">
+            <div className="mb-3"><Legend /></div>
+            <StackedRows rows={countryRows} />
+            <TableView head={["Country", ...STATUS_KEYS.map((k) => STATUS_NAME[k])]} rows={countryRows.map((r) => [r.label, ...STATUS_KEYS.map((k) => r.counts[k])])} />
+          </Panel>
           {topFamilies.length > 0 && (
             <Panel title="Top parent account families" subtitle={`Customer Parent accounts with their Child accounts in your view${arrMetric ? `, by combined family ${arrMetric.name}` : ""}. Portfolio figures above count each account once.`}>
               <div className="overflow-x-auto">
@@ -4069,13 +4343,14 @@ function Sw({ k }: { k: StatusKey }) {
 
 ### app/w/digest/page.tsx
 
-87 lines
+97 lines
 
 ```tsx
 import Link from "next/link";
 import { requireTenant } from "@/lib/auth";
 import { buildDigest } from "@/lib/digest";
 import { PageHeader, StatusBadge, Empty, fmtDate } from "@/components/ui";
+import { AlertsTable } from "@/components/alerts-table";
 
 export default async function DigestPage() {
   const ctx = await requireTenant();
@@ -4088,8 +4363,9 @@ export default async function DigestPage() {
         subtitle={`${label} report · changes since ${fmtDate(d.since.toISOString())} · ${d.accounts} account(s) in your visibility${ctx.isAdmin ? " (whole company)" : ""}`}
         actions={<><a className="btn-secondary" href="/api/digest/export?format=xlsx">Export .xlsx</a><a className="btn-secondary" href="/api/digest/export?format=csv">Export .csv</a></>}
       />
-      <div className="grid grid-cols-3 gap-4">
+      <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
         <div className="card"><div className="label">Red / Amber &amp; drops</div><div className="text-2xl font-semibold text-rose-600">{d.risks.length}</div><div className="text-xs text-slate-500">{d.risks.filter((r) => r.worsened).length} worsened this period</div></div>
+        <div className="card"><div className="label">Open alerts</div><div className="text-2xl font-semibold text-rose-600">{d.alerts.length}</div><div className="text-xs text-slate-500">{d.alerts.filter((a) => a.severity === "red").length} Red · {d.alerts.filter((a) => a.status === "open").length} not yet acknowledged</div></div>
         <div className="card"><div className="label">Renewals ≤ {ctx.tenant.renewal_window_days} days</div><div className="text-2xl font-semibold">{d.renewals.length}</div><div className="text-xs text-slate-500">{d.renewals.filter((r) => r.account.status !== "green").length} not Green</div></div>
         <div className="card"><div className="label">Stale manual fields (&gt; {ctx.tenant.stale_days}d)</div><div className="text-2xl font-semibold text-amber-600">{d.stale.length}</div><div className="text-xs text-slate-500">across {new Set(d.stale.map((s) => s.account.id)).size} account(s)</div></div>
       </div>
@@ -4098,7 +4374,7 @@ export default async function DigestPage() {
         <h2 className="h2 px-5 pt-4">1 · Red / Amber accounts and score drops</h2>
         {d.risks.length === 0 ? <div className="p-5"><Empty>Nothing at risk in your view.</Empty></div> : (
           <table className="table mt-2">
-            <thead><tr><th>Account</th><th>Now</th><th>Period start</th><th>Change</th><th>Owner</th><th>Renewal</th><th>Top drivers</th></tr></thead>
+            <thead><tr><th>Account</th><th>Now</th><th>Period start</th><th>Change</th><th>Owner</th><th>Renewal</th><th>Top drivers</th><th>Recommended actions</th></tr></thead>
             <tbody>
               {d.risks.map((r) => (
                 <tr key={r.account.id} className={r.worsened ? "bg-rose-50/50" : ""}>
@@ -4109,6 +4385,7 @@ export default async function DigestPage() {
                   <td className="text-xs">{r.account.owner_name ?? "—"}</td>
                   <td className="text-xs">{fmtDate(r.account.renewal_date)}</td>
                   <td className="max-w-sm text-xs text-slate-600">{r.drivers || "—"}</td>
+                  <td className="max-w-sm text-xs text-indigo-700">{r.actions.length ? <ul className="list-disc space-y-0.5 pl-4">{r.actions.map((x, i) => <li key={i}>{x}</li>)}</ul> : <span className="text-slate-400">—</span>}</td>
                 </tr>
               ))}
             </tbody>
@@ -4117,7 +4394,14 @@ export default async function DigestPage() {
       </section>
 
       <section className="card p-0">
-        <h2 className="h2 px-5 pt-4">2 · Upcoming renewals</h2>
+        <h2 className="h2 px-5 pt-4">2 · Open alerts</h2>
+        <p className="muted px-5">Open and acknowledged alerts on the accounts in your view, worst first.</p>
+        {d.alerts.length === 0 ? <div className="p-5"><Empty>No open alerts.</Empty></div> : <AlertsTable rows={d.alerts.slice(0, 300)} />}
+        {d.alerts.length > 300 && <p className="muted px-5 pb-4">Showing 300 of {d.alerts.length}. Export for the full list.</p>}
+      </section>
+
+      <section className="card p-0">
+        <h2 className="h2 px-5 pt-4">3 · Upcoming renewals</h2>
         {d.renewals.length === 0 ? <div className="p-5"><Empty>No renewals in the next {ctx.tenant.renewal_window_days} days.</Empty></div> : (
           <table className="table mt-2">
             <thead><tr><th>Account</th><th>Renewal</th><th>Days</th><th>Health</th><th>Owner</th></tr></thead>
@@ -4137,7 +4421,7 @@ export default async function DigestPage() {
       </section>
 
       <section className="card p-0">
-        <h2 className="h2 px-5 pt-4">3 · Stale manual fields</h2>
+        <h2 className="h2 px-5 pt-4">4 · Stale manual fields</h2>
         <p className="muted px-5">CSM &amp; Manager updatable fields never set or not refreshed in {ctx.tenant.stale_days} days.</p>
         {d.stale.length === 0 ? <div className="p-5"><Empty>All manual fields are fresh.</Empty></div> : (
           <table className="table mt-2">
@@ -4163,7 +4447,7 @@ export default async function DigestPage() {
 
 ### app/w/layout.tsx
 
-83 lines
+91 lines
 
 ```tsx
 import Link from "next/link";
@@ -4174,6 +4458,7 @@ import { NavLink } from "@/components/nav-link";
 import { BrandLogo } from "@/components/BrandLogo";
 import { HeaderAvatar } from "@/components/avatar";
 import { exitImpersonationAction, logoutAction } from "@/app/actions/auth";
+import { activeAlertCounts } from "@/lib/alerts";
 
 export const dynamic = "force-dynamic";
 
@@ -4186,6 +4471,7 @@ export default async function WorkspaceLayout({ children }: { children: React.Re
   const roleLine = ctx.impersonating ? "Platform Super Admin" : [role, ctx.user.is_company_admin ? "Company Admin" : null].filter(Boolean).join(" · ");
   const headline = ctx.impersonating ? "Platform Super Admin" : ctx.user.designation || roleLine || ctx.user.email;
   const cc = countryCode(ctx.user.country);
+  const alerts = activeAlertCounts(ctx);
   return (
     <div className="min-h-screen">
       {ctx.impersonating && (
@@ -4205,6 +4491,12 @@ export default async function WorkspaceLayout({ children }: { children: React.Re
             <NavLink href="/w" exact>Overview</NavLink>
             <NavLink href="/w/dashboard">Dashboard</NavLink>
             <NavLink href="/w/accounts">Accounts</NavLink>
+            <NavLink href="/w/alerts">
+              <span className="flex items-center justify-between">Alerts
+                {alerts.total > 0 && <span data-alert-badge={alerts.total} title={`${alerts.total} open or acknowledged alert(s): ${alerts.red} Red, ${alerts.yellow} Amber, ${alerts.info} Info`}
+                  className={`rounded-full px-1.5 text-[11px] font-semibold tabular-nums ${alerts.red ? "bg-rose-600 text-white" : "bg-amber-100 text-amber-800"}`}>{alerts.total}</span>}
+              </span>
+            </NavLink>
             <NavLink href="/w/digest">Digest &amp; Action Report</NavLink>
           </nav>
           {ctx.isAdmin && (
@@ -4645,6 +4937,129 @@ export function AccountModal({
         </div>
       )}
     </>
+  );
+}
+```
+
+### components/alert-actions.tsx
+
+51 lines
+
+```tsx
+"use client";
+import { useState } from "react";
+import { ActionForm, Submit } from "./forms";
+import { acknowledgeAlertAction, reopenAlertAction, resolveAlertAction, suppressAlertAction } from "@/app/actions/alerts";
+import { RESOLUTION_TYPES, SUPPRESS_REASONS, type AlertStatus } from "@/lib/alert-shared";
+
+/**
+ * The buttons for one alert. Resolve and Suppress open a small form that needs a reason and notes.
+ * Give it key={`${id}-${status}`} so it starts closed again after the status changes.
+ */
+export function AlertActions({ id, status, compact = false }: { id: number; status: AlertStatus; compact?: boolean }) {
+  const [mode, setMode] = useState<"resolve" | "suppress" | null>(null);
+  const btn = "rounded border border-slate-300 bg-white px-2 py-0.5 text-xs font-medium text-slate-700 hover:bg-slate-50";
+  return (
+    <div className={compact ? "space-y-1" : "space-y-2"}>
+      <div className="flex flex-wrap gap-1">
+        {status === "open" && <ActionForm action={acknowledgeAlertAction.bind(null, id)}><Submit className={btn} pendingText="…">Acknowledge</Submit></ActionForm>}
+        {status !== "resolved" && <button type="button" className={btn} onClick={() => setMode(mode === "resolve" ? null : "resolve")}>Resolve…</button>}
+        {(status === "open" || status === "acknowledged") && <button type="button" className={btn} onClick={() => setMode(mode === "suppress" ? null : "suppress")}>Suppress…</button>}
+        {(status === "resolved" || status === "suppressed") && <ActionForm action={reopenAlertAction.bind(null, id)}><Submit className={btn} pendingText="…">Reopen</Submit></ActionForm>}
+      </div>
+      {mode === "resolve" && (
+        <ActionForm action={resolveAlertAction.bind(null, id)} className="w-64 space-y-1.5 rounded-md border border-slate-200 bg-slate-50 p-2">
+          <label className="label" htmlFor={`rt-${id}`}>Resolution</label>
+          <select id={`rt-${id}`} name="resolution_type" required className="input text-xs" defaultValue="">
+            <option value="" disabled>Choose…</option>
+            {RESOLUTION_TYPES.map((r) => <option key={r}>{r}</option>)}
+          </select>
+          <label className="label" htmlFor={`rn-${id}`}>Notes</label>
+          <textarea id={`rn-${id}`} name="notes" required rows={2} maxLength={2000} className="input text-xs" placeholder="What was done, or why it is closed" />
+          <Submit className="btn-primary text-xs" pendingText="Saving…">Resolve alert</Submit>
+        </ActionForm>
+      )}
+      {mode === "suppress" && (
+        <ActionForm action={suppressAlertAction.bind(null, id)} className="w-64 space-y-1.5 rounded-md border border-slate-200 bg-slate-50 p-2">
+          <label className="label" htmlFor={`sr-${id}`}>Reason</label>
+          <select id={`sr-${id}`} name="reason" required className="input text-xs" defaultValue="">
+            <option value="" disabled>Choose…</option>
+            {SUPPRESS_REASONS.map((r) => <option key={r}>{r}</option>)}
+          </select>
+          <label className="label" htmlFor={`sn-${id}`}>Notes</label>
+          <textarea id={`sn-${id}`} name="notes" required rows={2} maxLength={2000} className="input text-xs" />
+          <label className="label" htmlFor={`su-${id}`}>Suppress until (optional)</label>
+          <input id={`su-${id}`} type="date" name="until" className="input text-xs" />
+          <p className="text-[11px] text-slate-500">Empty: suppressed until the rule stops firing.</p>
+          <Submit className="btn-primary text-xs" pendingText="Saving…">Suppress alert</Submit>
+        </ActionForm>
+      )}
+    </div>
+  );
+}
+```
+
+### components/alerts-table.tsx
+
+58 lines
+
+```tsx
+import Link from "next/link";
+import { AlertActions } from "./alert-actions";
+import { Pill, fmtDate } from "./ui";
+import { categoryLabel } from "@/lib/categories";
+import { ALERT_STATUS_LABEL, KIND_LABEL, SEVERITY_LABEL, ageDays, type AlertSeverity, type AlertStatus } from "@/lib/alert-shared";
+import type { AlertRow } from "@/lib/alerts";
+
+export function SeverityPill({ s }: { s: AlertSeverity }) {
+  return <Pill tone={s === "red" ? "rose" : s === "yellow" ? "amber" : "slate"}>{SEVERITY_LABEL[s]}</Pill>;
+}
+
+export function AlertStatusPill({ s }: { s: AlertStatus }) {
+  return <Pill tone={s === "open" ? "rose" : s === "acknowledged" ? "indigo" : s === "suppressed" ? "slate" : "emerald"}>{ALERT_STATUS_LABEL[s]}</Pill>;
+}
+
+const age = (d: number) => (d === 0 ? "today" : `${d} d`);
+
+/** What happened to the alert so far, in one or two short lines. */
+function History({ a }: { a: AlertRow }) {
+  return (
+    <div className="space-y-0.5 text-[11px] text-slate-500">
+      <div>Opened {fmtDate(a.opened_at)}</div>
+      {a.acknowledged_at && <div>Acknowledged by {a.acknowledged_name ?? "—"}</div>}
+      {a.status === "suppressed" && <div>Suppressed by {a.suppressed_name ?? "—"} · {a.suppression_reason}{a.suppressed_until ? ` · until ${fmtDate(a.suppressed_until)}` : " · until it clears"}{a.suppression_notes ? <div className="italic">“{a.suppression_notes}”</div> : null}</div>}
+      {a.status === "resolved" && <div>{a.auto_closed ? "Closed automatically" : `Resolved by ${a.resolved_name ?? "—"}`} {fmtDate(a.resolved_at)} · {a.resolution_type}{a.resolution_notes ? <div className="italic">“{a.resolution_notes}”</div> : null}</div>}
+    </div>
+  );
+}
+
+export function AlertsTable({ rows, showAccount = true }: { rows: AlertRow[]; showAccount?: boolean }) {
+  return (
+    <div className="overflow-x-auto">
+      <table className="table">
+        <thead><tr>{showAccount && <th>Account</th>}<th>Severity</th><th>Alert</th><th>Recommended action</th>{showAccount && <th>Owner</th>}<th>Age</th><th>Status</th><th>Actions</th></tr></thead>
+        <tbody>
+          {rows.map((a) => (
+            <tr key={a.id} data-alert-id={a.id}>
+              {showAccount && <td className="font-medium"><Link className="link" href={`/w/accounts/${a.account_id}`}>{a.account_name}</Link>{a.bu_name && <div className="text-xs font-normal text-slate-400">{a.bu_name}</div>}</td>}
+              <td><SeverityPill s={a.severity} /></td>
+              <td className="max-w-xs">
+                <div className="text-sm font-medium">{a.rule_name}</div>
+                <div className="text-xs text-slate-500">{a.kind === "score_drop" ? a.trigger_summary : `IF ${a.trigger_summary}`}</div>
+                <div className="mt-0.5 flex flex-wrap gap-1">
+                  {a.kind === "score_drop" ? <Pill tone="indigo">{KIND_LABEL.score_drop}</Pill> : <Pill>{categoryLabel(a.category)}</Pill>}
+                </div>
+              </td>
+              <td className="max-w-xs text-xs text-indigo-700">{a.recommendation || <span className="text-slate-400">—</span>}</td>
+              {showAccount && <td className="whitespace-nowrap text-xs">{a.owner_name ?? "Unassigned"}</td>}
+              <td className="whitespace-nowrap text-xs tabular-nums">{age(ageDays(a.opened_at))}</td>
+              <td><AlertStatusPill s={a.status} /><History a={a} /></td>
+              <td><AlertActions key={`${a.id}-${a.status}`} id={a.id} status={a.status} compact /></td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
   );
 }
 ```
@@ -5120,7 +5535,7 @@ export function StackedColumns({ cols, height = 170 }: { cols: { label: string; 
 }
 
 /** Single-series horizontal bars (counts), value labelled at the bar end. */
-export function Bars({ rows, unit = "" }: { rows: { label: string; value: number; sub?: string }[]; unit?: string }) {
+export function Bars({ rows, unit = "" }: { rows: { label: string; value: number; sub?: string; note?: string }[]; unit?: string }) {
   const max = Math.max(1, ...rows.map((r) => r.value));
   return (
     <div className="space-y-1.5">
@@ -5129,7 +5544,7 @@ export function Bars({ rows, unit = "" }: { rows: { label: string; value: number
           <span className="truncate text-slate-700" title={r.sub ? `${r.label} · ${r.sub}` : r.label}>{r.label}</span>
           <div className="flex items-center gap-2">
             <div className="h-3.5 rounded-r" style={{ width: `${(r.value / max) * 85}%`, minWidth: 3, background: SERIES }} title={`${r.label}: ${r.value}${unit}`} />
-            <span className="font-semibold tabular-nums text-slate-800">{r.value}{unit}</span>
+            <span className="whitespace-nowrap font-semibold tabular-nums text-slate-800">{r.value}{unit}{r.note && <span className="ml-1.5 font-normal text-slate-400">· {r.note}</span>}</span>
           </div>
         </div>
       ))}
@@ -5845,16 +6260,17 @@ export function InlineMetric({ accountId, m, display, raw, renewalDate }: { acco
 
 ### components/metric-form.tsx
 
-33 lines
+38 lines
 
 ```tsx
 "use client";
 import { useState } from "react";
 import { FORMAT_LABEL } from "@/lib/metric-utils";
+import { CATEGORY_LABEL, METRIC_CATEGORIES } from "@/lib/categories";
 import type { MetricFormat } from "@/lib/types";
 
 export interface MetricFormDefaults {
-  name?: string; kind?: string; format?: MetricFormat; direction?: string; editable_by?: string; options?: string[]; description?: string;
+  name?: string; kind?: string; format?: MetricFormat; direction?: string; editable_by?: string; options?: string[]; description?: string; category?: string;
 }
 
 /** Field set used by both the registry page and the import "create metric from column" flow. */
@@ -5873,7 +6289,11 @@ export function MetricFields({ d = {} }: { d?: MetricFormDefaults }) {
         <select name="direction" defaultValue={d.direction ?? "higher"} className="input"><option value="higher">Higher is Better</option><option value="lower">Lower is Better</option></select></div>
       <div><label className="label">Editable by</label>
         <select name="editable_by" defaultValue={d.editable_by ?? "admin"} className="input"><option value="admin">Data Import / Admin Only</option><option value="csm">CSM &amp; Manager Updatable</option></select></div>
-      <div><label className="label">Description</label><input name="description" defaultValue={d.description ?? ""} className="input" /></div>
+      <div><label className="label">Category</label>
+        <select name="category" defaultValue={d.category ?? "other"} className="input">
+          {METRIC_CATEGORIES.map((c) => <option key={c} value={c}>{CATEGORY_LABEL[c]}</option>)}
+        </select></div>
+      <div className="md:col-span-2"><label className="label">Description</label><input name="description" defaultValue={d.description ?? ""} className="input" /></div>
       {format === "picklist" && (
         <div className="md:col-span-3"><label className="label">Picklist options (comma or newline separated, best → worst)</label>
           <textarea name="options" defaultValue={(d.options ?? []).join(", ")} rows={2} className="input" required /></div>
@@ -5919,7 +6339,7 @@ export function MetricInput({ m, name, defaultValue, className = "input" }: { m:
 
 ### components/metric-row.tsx
 
-39 lines
+41 lines
 
 ```tsx
 "use client";
@@ -5928,9 +6348,10 @@ import { ActionForm, Submit, ConfirmSubmit } from "./forms";
 import { MetricFields } from "./metric-form";
 import { deleteMetricAction, moveMetricAction, updateMetricAction } from "@/app/actions/config";
 import { FORMAT_LABEL } from "@/lib/metric-utils";
+import { categoryLabel } from "@/lib/categories";
 import type { MetricFormat } from "@/lib/types";
 
-export function MetricRow({ m, used }: { m: { id: number; name: string; kind: string; format: MetricFormat; direction: string; editable_by: string; options: string[]; description: string; values: number }; used: number }) {
+export function MetricRow({ m, used }: { m: { id: number; name: string; kind: string; format: MetricFormat; direction: string; editable_by: string; options: string[]; description: string; values: number; category: string }; used: number }) {
   const [edit, setEdit] = useState(false);
   return (
     <div className="border-b border-slate-100 py-3">
@@ -5945,6 +6366,7 @@ export function MetricRow({ m, used }: { m: { id: number; name: string; kind: st
         </div>
         <div className="text-xs text-slate-600 w-36">{FORMAT_LABEL[m.format]}{m.options.length ? <div className="text-slate-400">{m.options.join(" / ")}</div> : null}</div>
         <div className="text-xs w-24 capitalize">{m.kind}</div>
+        <div className="text-xs w-24"><span className="rounded bg-indigo-50 px-1.5 py-0.5 font-medium text-indigo-700">{categoryLabel(m.category)}</span></div>
         <div className="text-xs w-28">{m.direction === "higher" ? "↑ Higher better" : "↓ Lower better"}</div>
         <div className="text-xs w-36">{m.editable_by === "csm" ? "CSM & Manager" : "Import / Admin only"}</div>
         <div className="text-xs w-28 text-slate-400">{m.values} values · {used} rules</div>
@@ -6064,7 +6486,7 @@ export function PrintButton({ fileName, children = "Export to PDF" }: { fileName
 
 ### components/rule-builder.tsx
 
-135 lines
+181 lines
 
 ```tsx
 "use client";
@@ -6156,46 +6578,92 @@ function GroupEditor({ g, metrics, onChange, onRemove, depth }: { g: Group; metr
   );
 }
 
+export interface RuleEditorRule {
+  id: number; name: string; points: number; flag: "none" | "yellow" | "red"; active: boolean; condition: ConditionNode;
+  recommendation?: string; raise_alert?: boolean; kind?: "metric" | "score_drop"; drop_points?: number | null; lookback_days?: number | null;
+}
+
 export function RuleEditor({
   metrics, rule, onDone,
 }: {
   metrics: RBMetric[];
-  rule?: { id: number; name: string; points: number; flag: "none" | "yellow" | "red"; active: boolean; condition: ConditionNode };
+  rule?: RuleEditorRule;
   onDone?: () => void;
 }) {
   const router = useRouter();
+  const [kind, setKind] = useState<"metric" | "score_drop">(rule?.kind ?? "metric");
   const [name, setName] = useState(rule?.name ?? "");
   const [points, setPoints] = useState(String(rule?.points ?? -10));
   const [flag, setFlag] = useState(rule?.flag ?? "none");
   const [active, setActive] = useState(rule?.active ?? true);
-  const root: Group = rule?.condition.type === "group" ? rule.condition : rule ? { type: "group", op: "AND", children: [rule.condition] } : { type: "group", op: "AND", children: [defaultCond(metrics)] };
+  const [recommendation, setRecommendation] = useState(rule?.recommendation ?? "");
+  const [raiseAlert, setRaiseAlert] = useState(rule?.raise_alert ?? (rule ? rule.flag !== "none" : false));
+  const [dropPoints, setDropPoints] = useState(String(rule?.drop_points ?? 20));
+  const [lookback, setLookback] = useState(String(rule?.lookback_days ?? 7));
+  const emptyRoot = (): Group => ({ type: "group", op: "AND", children: [defaultCond(metrics)] });
+  const root: Group = rule?.condition.type === "group" && rule.condition.children.length ? rule.condition
+    : rule && rule.condition.type === "cond" ? { type: "group", op: "AND", children: [rule.condition] } : emptyRoot();
   const [cond, setCond] = useState<Group>(root);
   const [msg, setMsg] = useState<{ ok?: string; error?: string } | null>(null);
   const [pending, start] = useTransition();
+  const drop = kind === "score_drop";
 
-  if (metrics.length === 0) return <p className="muted">Define metrics in the Metric Registry first.</p>;
+  if (metrics.length === 0 && !drop) return <p className="muted">Define metrics in the Metric Registry first.</p>;
 
+  const flagName = flag === "red" ? "Red" : "Amber";
   return (
     <div className="space-y-3">
+      <div className="flex flex-wrap items-center gap-2" role="radiogroup" aria-label="Rule type">
+        <span className="text-xs text-slate-500">Rule type</span>
+        <div className="inline-flex overflow-hidden rounded-md border border-slate-300">
+          {([["metric", "Metric rule"], ["score_drop", "Score drop (trend alert)"]] as const).map(([k, l]) => (
+            <button key={k} type="button" role="radio" aria-checked={kind === k} onClick={() => setKind(k)}
+              className={`px-3 py-1 text-xs font-semibold ${kind === k ? "bg-indigo-600 text-white" : "bg-white text-slate-600"}`}>{l}</button>
+          ))}
+        </div>
+        <span className="text-xs text-slate-400">{drop ? "Watches the health score itself; gives no points." : "Adds or deducts points when metric values match."}</span>
+      </div>
       <div className="grid gap-3 md:grid-cols-6">
-        <div className="md:col-span-3"><label className="label">Rule name</label><input className="input" required value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Renewal at risk" /></div>
-        <div><label className="label">Points (− deduct / + add)</label><input type="number" className="input" required value={points} onChange={(e) => setPoints(e.target.value)} /></div>
+        <div className="md:col-span-3"><label className="label">Rule name</label><input className="input" required value={name} onChange={(e) => setName(e.target.value)} placeholder={drop ? "e.g. Sharp health drop" : "e.g. Renewal at risk"} /></div>
+        {!drop && <div><label className="label">Points (− deduct / + add)</label><input type="number" className="input" required value={points} onChange={(e) => setPoints(e.target.value)} /></div>}
         <div><label className="label">Flag</label>
-          <select className="input" value={flag} onChange={(e) => setFlag(e.target.value as typeof flag)}><option value="none">No flag</option><option value="yellow">Flag Amber</option><option value="red">Flag Red</option></select></div>
+          <select className="input" value={flag} onChange={(e) => {
+            const f = e.target.value as typeof flag;
+            if (flag === "none" && f !== "none") setRaiseAlert(true); // choosing a flag turns alerts on (can be unticked)
+            setFlag(f);
+          }}><option value="none">No flag</option><option value="yellow">Flag Amber</option><option value="red">Flag Red</option></select></div>
         <div className="flex items-end pb-2"><label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={active} onChange={(e) => setActive(e.target.checked)} /> Active</label></div>
       </div>
-      <GroupEditor g={cond} metrics={metrics} onChange={setCond} depth={0} />
+      {drop ? (
+        <div className="flex flex-wrap items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 p-3 text-sm">
+          <span>Alert when health drops by at least</span>
+          <input type="number" min={1} max={100} step={1} aria-label="Points dropped" className="input w-20" value={dropPoints} onChange={(e) => setDropPoints(e.target.value)} />
+          <span>points within</span>
+          <input type="number" min={1} max={365} step={1} aria-label="Days" className="input w-20" value={lookback} onChange={(e) => setLookback(e.target.value)} />
+          <span>days</span>
+          <span className="w-full text-xs text-slate-500">Compared with the highest score the account had in that period. The flag (if any) sets the status while the drop lasts; no points are added or deducted.</span>
+        </div>
+      ) : <GroupEditor g={cond} metrics={metrics} onChange={setCond} depth={0} />}
+      <div>
+        <label className="label">Recommended action <span className="font-normal text-slate-400">(optional, shown to the account owner when the rule fires)</span></label>
+        <textarea className="input" rows={2} maxLength={500} value={recommendation} onChange={(e) => setRecommendation(e.target.value)}
+          placeholder={drop ? "e.g. Investigate adoption and support issues; schedule a recovery call within 48 hours." : "e.g. Schedule a recovery call with the executive sponsor within 7 days."} />
+      </div>
+      <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={drop || raiseAlert} disabled={drop} onChange={(e) => setRaiseAlert(e.target.checked)} /> Raise an alert when this rule fires
+        <span className="text-xs text-slate-400">{drop ? "(always on for score drops)" : "(someone must acknowledge and resolve it; it closes by itself when the rule stops firing)"}</span></label>
       <div className="flex items-center gap-3">
         <button type="button" className="btn-primary" disabled={pending} onClick={() => start(async () => {
-          const r = await saveRuleAction(rule?.id ?? null, { name, points: Number(points), flag, active, condition: cond });
+          const r = await saveRuleAction(rule?.id ?? null, drop
+            ? { kind, name, points: 0, flag, active, condition: { type: "group", op: "AND", children: [] }, recommendation, raise_alert: true, drop_points: Number(dropPoints), lookback_days: Number(lookback) }
+            : { kind, name, points: Number(points), flag, active, condition: cond, recommendation, raise_alert: raiseAlert });
           setMsg(r);
           if (r?.ok) {
             router.refresh();
-            if (!rule) { setName(""); setPoints("-10"); setFlag("none"); setCond({ type: "group", op: "AND", children: [defaultCond(metrics)] }); }
+            if (!rule) { setName(""); setPoints("-10"); setFlag("none"); setRecommendation(""); setRaiseAlert(false); setCond(emptyRoot()); setKind("metric"); }
             onDone?.();
           }
         })}>{pending ? "Saving…" : rule ? "Save rule" : "Add rule"}</button>
-        <span className="text-xs text-slate-500">→ {Number(points) > 0 ? "+" : ""}{points || 0} points{flag !== "none" ? ` & Flag ${flag[0].toUpperCase() + flag.slice(1)}` : ""}</span>
+        <span className="text-xs text-slate-500">→ {drop ? `alert when health falls ${dropPoints || "?"}+ points in ${lookback || "?"} days` : `${Number(points) > 0 ? "+" : ""}${points || 0} points`}{flag !== "none" ? ` & Flag ${flagName}` : ""}</span>
         {msg?.error && <span className="text-sm text-rose-600">{msg.error}</span>}
         {msg?.ok && <span className="text-sm text-emerald-700">{msg.ok}</span>}
       </div>
@@ -6206,19 +6674,18 @@ export function RuleEditor({
 
 ### components/rule-row.tsx
 
-28 lines
+30 lines
 
 ```tsx
 "use client";
 import { useState } from "react";
-import { RuleEditor, type RBMetric } from "./rule-builder";
+import { RuleEditor, type RBMetric, type RuleEditorRule } from "./rule-builder";
 import { ConfirmSubmit } from "./forms";
 import { deleteRuleAction, toggleRuleAction } from "@/app/actions/config";
-import type { ConditionNode } from "@/lib/types";
 
 export function RuleRow({ metrics, rule, text, hits }: {
   metrics: RBMetric[]; text: string; hits: number;
-  rule: { id: number; name: string; points: number; flag: "none" | "yellow" | "red"; active: boolean; condition: ConditionNode };
+  rule: RuleEditorRule & { recommendation: string; raise_alert: boolean };
 }) {
   const [edit, setEdit] = useState(false);
   return (
@@ -6226,7 +6693,10 @@ export function RuleRow({ metrics, rule, text, hits }: {
       <div className="flex flex-wrap items-start gap-3">
         <div className="min-w-0 flex-1">
           <div className="font-medium">{rule.name} {!rule.active && <span className="text-xs text-slate-500">(inactive)</span>}</div>
-          <div className="mt-0.5 font-mono text-xs text-slate-600">IF {text} → <span className={rule.points < 0 ? "text-rose-600" : "text-emerald-600"}>{rule.points > 0 ? "+" : ""}{rule.points} pts</span>{rule.flag !== "none" && <> &amp; Flag {rule.flag === "red" ? "Red" : "Amber"}</>}</div>
+          {rule.kind === "score_drop" ? (
+            <div className="mt-0.5 font-mono text-xs text-slate-600"><span className="mr-1 rounded bg-indigo-50 px-1 font-sans font-semibold text-indigo-700">Score drop</span>IF health drops by ≥ {rule.drop_points} points within {rule.lookback_days} days → alert{rule.flag !== "none" && <> &amp; Flag {rule.flag === "red" ? "Red" : "Amber"}</>} (no points)</div>
+          ) : <div className="mt-0.5 font-mono text-xs text-slate-600">IF {text} → <span className={rule.points < 0 ? "text-rose-600" : "text-emerald-600"}>{rule.points > 0 ? "+" : ""}{rule.points} pts</span>{rule.flag !== "none" && <> &amp; Flag {rule.flag === "red" ? "Red" : "Amber"}</>}{rule.raise_alert && <> &amp; <span className="font-semibold text-indigo-700">alert</span></>}</div>}
+          {rule.recommendation && <div className="mt-1 text-xs text-slate-600"><span className="font-semibold text-indigo-700">Recommended action:</span> {rule.recommendation}</div>}
         </div>
         <span className="text-xs text-slate-400">fires on {hits} account(s)</span>
         <button className="btn-ghost" onClick={() => setEdit(!edit)}>{edit ? "Close" : "Edit"}</button>
@@ -6350,6 +6820,193 @@ export function writeMetricValue(
 }
 ```
 
+### lib/alert-shared.ts
+
+46 lines
+
+```ts
+// Shared (client + server): alert workflow vocabulary.
+
+export type AlertStatus = "open" | "acknowledged" | "resolved" | "suppressed";
+export type AlertSeverity = "red" | "yellow" | "info";
+export type AlertKind = "rule" | "score_drop";
+
+export interface Alert {
+  id: number; tenant_id: number; account_id: number; rule_id: number | null; rule_name: string;
+  kind: AlertKind; severity: AlertSeverity; status: AlertStatus; trigger_summary: string; recommendation: string;
+  category: string | null; opened_at: string;
+  acknowledged_at: string | null; acknowledged_by: number | null;
+  resolved_at: string | null; resolved_by: number | null; resolution_type: string | null; resolution_notes: string | null;
+  suppressed_at: string | null; suppressed_by: number | null; suppression_reason: string | null; suppression_notes: string | null;
+  suppressed_until: string | null; auto_closed: number; updated_at: string;
+}
+
+export const ALERT_STATUS_LABEL: Record<AlertStatus, string> = { open: "Open", acknowledged: "Acknowledged", resolved: "Resolved", suppressed: "Suppressed" };
+/** "yellow" is shown as Amber everywhere, like account status */
+export const SEVERITY_LABEL: Record<AlertSeverity, string> = { red: "Red", yellow: "Amber", info: "Info" };
+export const KIND_LABEL: Record<AlertKind, string> = { rule: "Rule", score_drop: "Score drop" };
+/** open + acknowledged: somebody still has to act */
+export const ACTIVE_STATUSES: AlertStatus[] = ["open", "acknowledged"];
+
+/** Closing an alert needs one of these, plus notes. */
+export const RESOLUTION_TYPES = ["Recovered", "Customer churned", "False positive", "Data corrected", "Other"] as const;
+/** Written by the system when the rule stops firing (never offered to people). */
+export const AUTO_RESOLUTION = "Cleared automatically";
+/** Suppressing an alert needs one of these, plus notes; an end date is optional. */
+export const SUPPRESS_REASONS = ["Known issue", "Planned change", "Data delay", "Not relevant", "Other"] as const;
+/** Longest notes on resolve / suppress. */
+export const ALERT_NOTES_MAX = 2000;
+/** Furthest a suppression may run. */
+export const SUPPRESS_MAX_DAYS = 365;
+
+/** severity filter value (amber accepted for yellow) -> stored value */
+export function severityFromParam(p: string | null | undefined): AlertSeverity | null {
+  const v = (p ?? "").toLowerCase();
+  if (v === "amber" || v === "yellow") return "yellow";
+  return v === "red" || v === "info" ? v : null;
+}
+
+/** whole days since a stored UTC timestamp ("YYYY-MM-DD HH:MM:SS") */
+export function ageDays(ts: string, now = Date.now()): number {
+  const t = Date.parse(ts.includes("T") ? ts : ts.replace(" ", "T") + "Z");
+  return Number.isFinite(t) ? Math.max(0, Math.floor((now - t) / 864e5)) : 0;
+}
+```
+
+### lib/alerts.ts
+
+127 lines
+
+```ts
+import "server-only";
+import { db } from "./db";
+import { accountScope } from "./scope";
+import { buSubtreeSql } from "./bu";
+import { todayIn } from "./dates";
+import { isMetricCategory } from "./categories";
+import { ACTIVE_STATUSES, AUTO_RESOLUTION, severityFromParam, type Alert, type AlertKind, type AlertSeverity } from "./alert-shared";
+import type { TenantCtx } from "./auth";
+
+/** One reason to have an alert open right now (a rule with raise_alert that fires, or a score drop). */
+export interface AlertTrigger {
+  ruleId: number; ruleName: string; kind: AlertKind; severity: AlertSeverity;
+  summary: string; recommendation: string; category: string | null;
+}
+
+function systemAudit(tenantId: number, accountId: number, action: string, details: Record<string, unknown>) {
+  db().prepare(
+    `INSERT INTO audit_log (scope, tenant_id, account_id, actor_id, actor_email, via_impersonation, action, details)
+     VALUES ('company', ?, ?, NULL, 'system', 0, ?, ?)`
+  ).run(tenantId, accountId, action, JSON.stringify(details));
+}
+
+/**
+ * Brings an account's alerts in line with what fires now. Called by scoring (lib/scoring.ts persist) inside
+ * the same transaction as the new score, so it also runs in the time-sliced rescoring.
+ * - a trigger with no open/acknowledged alert opens one, unless a suppression is still running
+ *   (no end date = suppressed until the rule stops firing; with an end date = up to and including that day)
+ * - a suppression that has ended while the rule still fires reopens that alert
+ * - an open, acknowledged or suppressed alert whose rule no longer fires (or was deleted, deactivated, or had
+ *   alerts turned off) is resolved automatically ("Cleared automatically")
+ * `firedRuleIds`: every rule that fired, with or without raise_alert (to explain an automatic close).
+ */
+export function syncAlerts(tenantId: number, accountId: number, triggers: AlertTrigger[], firedRuleIds: Set<number>) {
+  const rows = db().prepare(
+    "SELECT * FROM alerts WHERE tenant_id = ? AND account_id = ? AND status IN ('open','acknowledged','suppressed') ORDER BY id"
+  ).all(tenantId, accountId) as Alert[];
+  if (!rows.length && !triggers.length) return;
+  const today = todayIn();
+  const firing = new Set(triggers.map((t) => t.ruleId));
+  for (const tr of triggers) {
+    const mine = rows.filter((r) => r.rule_id === tr.ruleId);
+    if (mine.some((r) => r.status === "open" || r.status === "acknowledged")) continue;
+    const sup = mine.find((r) => r.status === "suppressed");
+    if (sup && (sup.suppressed_until == null || sup.suppressed_until >= today)) continue;
+    if (sup) {
+      db().prepare("UPDATE alerts SET status = 'open', trigger_summary = ?, severity = ?, updated_at = datetime('now') WHERE id = ?")
+        .run(tr.summary, tr.severity, sup.id);
+      systemAudit(tenantId, accountId, "alert.reopen", { alert: sup.id, rule: tr.ruleName, reason: `suppression ended ${sup.suppressed_until}`, summary: tr.summary });
+      continue;
+    }
+    const id = Number(db().prepare(
+      `INSERT INTO alerts (tenant_id, account_id, rule_id, rule_name, kind, severity, status, trigger_summary, recommendation, category)
+       VALUES (?, ?, ?, ?, ?, ?, 'open', ?, ?, ?)`
+    ).run(tenantId, accountId, tr.ruleId, tr.ruleName, tr.kind, tr.severity, tr.summary, tr.recommendation, isMetricCategory(tr.category) ? tr.category : null).lastInsertRowid);
+    systemAudit(tenantId, accountId, "alert.open", { alert: id, rule: tr.ruleName, kind: tr.kind, severity: tr.severity, summary: tr.summary });
+  }
+  for (const r of rows) {
+    if (r.rule_id != null && firing.has(r.rule_id)) continue;
+    const ruleRow = r.rule_id != null ? db().prepare("SELECT active FROM rules WHERE id = ? AND tenant_id = ?").get(r.rule_id, tenantId) as { active: number } | undefined : undefined;
+    const why = !ruleRow || !ruleRow.active ? "The rule was deleted or deactivated."
+      : firedRuleIds.has(r.rule_id!) ? "Alerts were turned off for this rule."
+      : r.kind === "score_drop" ? "The health score is no longer down by the set amount." : "The rule no longer fires.";
+    db().prepare(
+      `UPDATE alerts SET status = 'resolved', resolved_at = datetime('now'), resolved_by = NULL, resolution_type = ?, resolution_notes = ?,
+         auto_closed = 1, updated_at = datetime('now') WHERE id = ?`
+    ).run(AUTO_RESOLUTION, why, r.id);
+    systemAudit(tenantId, accountId, "alert.auto_resolve", { alert: r.id, rule: r.rule_name, was: r.status, why });
+  }
+}
+
+export type AlertRow = Alert & {
+  account_name: string; owner_id: number | null; owner_name: string | null; bu_id: number | null; bu_name: string | null;
+  acknowledged_name: string | null; resolved_name: string | null; suppressed_name: string | null;
+};
+
+export interface AlertFilters { status?: string; severity?: string; owner?: string; bu?: string; category?: string; kind?: string; account?: number }
+
+const ALERT_SELECT = `SELECT al.*, a.name account_name, a.owner_id, o.name owner_name, a.bu_id, b.name bu_name,
+    ua.name acknowledged_name, ur.name resolved_name, us.name suppressed_name
+  FROM alerts al
+  JOIN accounts a ON a.id = al.account_id AND a.tenant_id = al.tenant_id
+  LEFT JOIN users o ON o.id = a.owner_id LEFT JOIN business_units b ON b.id = a.bu_id
+  LEFT JOIN users ua ON ua.id = al.acknowledged_by LEFT JOIN users ur ON ur.id = al.resolved_by LEFT JOIN users us ON us.id = al.suppressed_by`;
+
+/** status filter values: active (open + acknowledged, the default), open, acknowledged, resolved, suppressed, all */
+export function alertStatusSet(p: string | undefined): string[] | null {
+  if (!p || p === "active") return ACTIVE_STATUSES;
+  if (p === "all") return null;
+  return ["open", "acknowledged", "resolved", "suppressed"].includes(p) ? [p] : ACTIVE_STATUSES;
+}
+
+/** Alerts on accounts the user can see (same visibility as the Accounts list), newest and worst first. */
+export function scopedAlerts(ctx: TenantCtx, f: AlertFilters = {}, limit = 500): AlertRow[] {
+  const s = accountScope(ctx);
+  const where = [s.where, "al.tenant_id = ?"];
+  const params: (string | number)[] = [...s.params, ctx.tenant.id];
+  const st = alertStatusSet(f.status);
+  if (st) { where.push(`al.status IN (${st.map(() => "?").join(",")})`); params.push(...st); }
+  const sev = severityFromParam(f.severity);
+  if (sev) { where.push("al.severity = ?"); params.push(sev); }
+  if (f.owner === "none") where.push("a.owner_id IS NULL");
+  else if (f.owner && Number(f.owner)) { where.push("a.owner_id = ?"); params.push(Number(f.owner)); }
+  if (f.bu === "none") where.push("a.bu_id IS NULL");
+  else if (f.bu && Number(f.bu)) { const b = buSubtreeSql("a.bu_id", ctx.tenant.id, Number(f.bu)); where.push(b.sql); params.push(...b.params); }
+  if (f.category === "none") where.push("al.category IS NULL");
+  else if (isMetricCategory(f.category)) { where.push("al.category = ?"); params.push(f.category); }
+  if (f.kind === "rule" || f.kind === "score_drop") { where.push("al.kind = ?"); params.push(f.kind); }
+  if (f.account) { where.push("al.account_id = ?"); params.push(f.account); }
+  return db().prepare(
+    `${ALERT_SELECT} WHERE ${where.join(" AND ")}
+     ORDER BY CASE al.status WHEN 'open' THEN 0 WHEN 'acknowledged' THEN 1 WHEN 'suppressed' THEN 2 ELSE 3 END,
+              CASE al.severity WHEN 'red' THEN 0 WHEN 'yellow' THEN 1 ELSE 2 END, al.opened_at DESC, al.id DESC
+     LIMIT ${Math.max(1, Math.min(5000, Math.floor(limit)))}`
+  ).all(...params) as AlertRow[];
+}
+
+/** Open + acknowledged alerts on accounts the user can see, by severity (optionally only these accounts). */
+export function activeAlertCounts(ctx: TenantCtx, onlyAccounts?: Set<number>) {
+  const s = accountScope(ctx);
+  const rows = db().prepare(
+    `SELECT al.account_id, al.severity FROM alerts al JOIN accounts a ON a.id = al.account_id
+     WHERE ${s.where} AND al.tenant_id = ? AND al.status IN ('open','acknowledged')`
+  ).all(...s.params, ctx.tenant.id) as { account_id: number; severity: AlertSeverity }[];
+  const out = { red: 0, yellow: 0, info: 0, total: 0 };
+  for (const r of rows) { if (onlyAccounts && !onlyAccounts.has(r.account_id)) continue; out[r.severity]++; out.total++; }
+  return out;
+}
+```
+
 ### lib/audit.ts
 
 32 lines
@@ -6391,7 +7048,7 @@ export function audit(
 
 ### lib/auth.ts
 
-200 lines
+202 lines
 
 ```ts
 import "server-only";
@@ -6406,6 +7063,7 @@ import {
 } from "./session-config";
 import { isStrongPassword } from "./password-policy";
 import { ensureDailyRenewalCountdown } from "./renewal-sync";
+import { ensureFreshScores } from "./scoring";
 import type { Tenant, User } from "./types";
 
 /** NULL = fully signed in; otherwise the step the user must finish before anything else works. */
@@ -6537,6 +7195,7 @@ export async function getCtx(): Promise<Ctx | null> {
     if (!tenant || tenant.status !== "active") return null; // suspended tenants are locked out
   }
   if (tenant) ensureDailyRenewalCountdown(tenant.id); // first request of the India day counts renewals down
+  if (tenant) await ensureFreshScores(tenant.id); // daily (and after a scoring change): rescore, re-check alerts
   return {
     user, token, isSuper, tenant, impersonating,
     isAdmin: impersonating || (!isSuper && !!user.is_company_admin),
@@ -6701,6 +7360,49 @@ export function buSubtreeSql(col: string, tenantId: number, buId: number): { sql
 export function buWouldCycle(tenantId: number, buId: number, parentId: number | null): boolean {
   if (parentId == null) return false;
   return buDescendantIds(tenantId, buId).includes(parentId);
+}
+```
+
+### lib/categories.ts
+
+36 lines
+
+```ts
+// Shared (client + server): metric categories and the category of a health rule.
+import type { ConditionNode } from "./types";
+
+/** Every metric belongs to one category; rules take theirs from the metrics they test. */
+export const METRIC_CATEGORIES = ["adoption", "operational", "engagement", "sentiment", "commercial", "other"] as const;
+export type MetricCategory = (typeof METRIC_CATEGORIES)[number];
+
+export const CATEGORY_LABEL: Record<MetricCategory, string> = {
+  adoption: "Adoption", operational: "Operational", engagement: "Engagement", sentiment: "Sentiment", commercial: "Commercial", other: "Other",
+};
+
+export function isMetricCategory(v: unknown): v is MetricCategory {
+  return typeof v === "string" && (METRIC_CATEGORIES as readonly string[]).includes(v);
+}
+
+export function categoryLabel(c: string | null | undefined): string {
+  return isMetricCategory(c) ? CATEGORY_LABEL[c] : CATEGORY_LABEL.other;
+}
+
+/**
+ * A rule's category: the category of the metrics in its condition, the most frequent one (each condition
+ * line counts once); on a tie, the category of the first metric in the condition. No metrics: "other".
+ */
+export function ruleCategory(node: ConditionNode, metrics: Map<number, { category?: string | null }>): MetricCategory {
+  const order: MetricCategory[] = [];
+  const walk = (n: ConditionNode) => {
+    if (n.type === "group") n.children.forEach(walk);
+    else { const c = metrics.get(n.metricId)?.category; order.push(isMetricCategory(c) ? c : "other"); }
+  };
+  walk(node);
+  if (!order.length) return "other";
+  const count = new Map<MetricCategory, number>();
+  order.forEach((c) => count.set(c, (count.get(c) ?? 0) + 1));
+  const top = Math.max(...count.values());
+  return order.find((c) => count.get(c) === top)!;
 }
 ```
 
@@ -6943,7 +7645,7 @@ export function isAmbiguousDate(input: unknown): boolean {
 
 ### lib/db.ts
 
-138 lines
+199 lines
 
 ```ts
 import "server-only";
@@ -6966,7 +7668,7 @@ export const DEFAULT_SUPERADMIN_EMAIL = "superadmin@platform.io";
 export const PUBLISHED_PASSWORDS = [/* [redacted]: passwords printed in older documents */];
 
 /** bump when migrate() gains steps, so a hot-reloaded dev server re-runs it on its cached handle */
-const MIGRATION_VERSION = 7;
+const MIGRATION_VERSION = 11;
 
 type G = typeof globalThis & { __retentiaDb?: Database.Database; __retentiaMigratedV?: number };
 
@@ -7065,7 +7767,68 @@ function migrate(db: Database.Database) {
     db.prepare("DELETE FROM sessions WHERE user_id IN (SELECT id FROM users WHERE is_super_admin = 1)").run();
     db.prepare("INSERT INTO app_meta (key, value) VALUES ('superadmin_mfa_v1', ?)").run(new Date().toISOString());
   }
+  // recommended action per rule (2026-12-17); existing rules start with none
+  addColumns(db, "rules", { recommendation: "TEXT NOT NULL DEFAULT ''" });
+  // metric categories (2026-12-17): once, the six starter metrics (exact names) get their category; the rest stay Other
+  addColumns(db, "metrics", {
+    category: "TEXT NOT NULL DEFAULT 'other' CHECK (category IN ('adoption','operational','engagement','sentiment','commercial','other'))",
+  });
+  if (!db.prepare("SELECT 1 FROM app_meta WHERE key = 'metric_categories_v1'").get()) {
+    const set = db.prepare("UPDATE metrics SET category = ? WHERE name = ? AND category = 'other'");
+    let n = 0;
+    db.transaction(() => {
+      for (const [name, cat] of Object.entries(STARTER_METRIC_CATEGORIES)) n += set.run(cat, name).changes;
+      db.prepare("INSERT INTO app_meta (key, value) VALUES ('metric_categories_v1', ?)").run(`${new Date().toISOString()} set ${n}`);
+    })();
+  }
+  // alert workflow (2026-12-17): rules that flag Amber/Red raise alerts unless an admin turns it off
+  if (!(db.prepare("PRAGMA table_info(rules)").all() as { name: string }[]).some((c) => c.name === "raise_alert")) {
+    db.transaction(() => {
+      db.exec("ALTER TABLE rules ADD COLUMN raise_alert INTEGER NOT NULL DEFAULT 0");
+      db.exec("UPDATE rules SET raise_alert = 1 WHERE flag != 'none'");
+    })();
+  }
+  // score-drop rules (2026-12-17): every existing rule is a metric rule
+  addColumns(db, "rules", {
+    kind: "TEXT NOT NULL DEFAULT 'metric' CHECK (kind IN ('metric','score_drop'))", drop_points: "INTEGER", lookback_days: "INTEGER",
+  });
+  db.exec(`CREATE TABLE IF NOT EXISTS alerts (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  tenant_id INTEGER NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+  account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+  rule_id INTEGER REFERENCES rules(id) ON DELETE SET NULL,
+  rule_name TEXT NOT NULL,
+  kind TEXT NOT NULL DEFAULT 'rule' CHECK (kind IN ('rule','score_drop')),
+  severity TEXT NOT NULL CHECK (severity IN ('red','yellow','info')),
+  status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open','acknowledged','resolved','suppressed')),
+  trigger_summary TEXT NOT NULL DEFAULT '',
+  recommendation TEXT NOT NULL DEFAULT '',
+  category TEXT,
+  opened_at TEXT NOT NULL DEFAULT (datetime('now')),
+  acknowledged_at TEXT,
+  acknowledged_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  resolved_at TEXT,
+  resolved_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  resolution_type TEXT,
+  resolution_notes TEXT,
+  suppressed_at TEXT,
+  suppressed_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  suppression_reason TEXT,
+  suppression_notes TEXT,
+  suppressed_until TEXT,
+  auto_closed INTEGER NOT NULL DEFAULT 0,
+  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_alerts_tenant_status ON alerts(tenant_id, status);
+CREATE INDEX IF NOT EXISTS idx_alerts_account ON alerts(account_id);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_alerts_one_active ON alerts(account_id, rule_id) WHERE status IN ('open','acknowledged');`);
 }
+
+/** Category of each starter metric (new companies get them from lib/tenant-setup.ts; older ones by this migration). */
+export const STARTER_METRIC_CATEGORIES: Record<string, string> = {
+  "Adoption": "adoption", "Days to Renewal": "commercial", "NPS": "sentiment", "Open Escalations": "operational",
+  "Customer Sentiment": "sentiment", "Executive Sponsor Engaged": "engagement",
+};
 
 /** ALTER TABLE ... ADD COLUMN for each column the table does not have yet (nullable, no default: always safe). */
 function addColumns(db: Database.Database, table: string, defs: Record<string, string>) {
@@ -7088,7 +7851,7 @@ export function tx<T>(fn: () => T): T {
 
 ### lib/digest.ts
 
-89 lines
+106 lines
 
 ```ts
 import "server-only";
@@ -7099,6 +7862,9 @@ import type { TenantCtx } from "./auth";
 import type { Explain, Status } from "./types";
 import { statusLabel } from "./status";
 import { daysBetween, todayIn } from "./dates";
+import { scopedAlerts, type AlertRow } from "./alerts";
+import { SEVERITY_LABEL, ALERT_STATUS_LABEL, ageDays } from "./alert-shared";
+import { categoryLabel } from "./categories";
 
 const PERIOD_DAYS = { daily: 1, weekly: 7, monthly: 30 } as const;
 const RANK: Record<Status, number> = { green: 0, yellow: 1, red: 2 };
@@ -7106,6 +7872,8 @@ const RANK: Record<Status, number> = { green: 0, yellow: 1, red: 2 };
 export interface RiskItem {
   account: AccountRow; prevScore: number | null; prevStatus: Status | null; delta: number | null;
   worsened: boolean; drivers: string;
+  /** recommended actions of the rules behind the risk (worst first, no repeats) */
+  actions: string[];
 }
 export interface RenewalItem { account: AccountRow; days: number }
 export interface StaleItem { account: AccountRow; metric: string; lastUpdated: string | null }
@@ -7127,6 +7895,7 @@ export function buildDigest(ctx: TenantCtx) {
     if (b) baseline.set(id, b);
   }
 
+  const recOf = new Map((db().prepare("SELECT id, recommendation FROM rules WHERE tenant_id = ?").all(t.id) as { id: number; recommendation: string }[]).map((r) => [r.id, r.recommendation]));
   const risks: RiskItem[] = [];
   for (const a of accounts) {
     const b = baseline.get(a.id) ?? null;
@@ -7135,8 +7904,10 @@ export function buildDigest(ctx: TenantCtx) {
     const dropped = delta != null && delta < 0;
     if (a.status === "red" || a.status === "yellow" || dropped) {
       const ex: Explain | null = a.explain_json ? JSON.parse(a.explain_json) : null;
-      const drivers = ex ? ex.fired.slice().sort((x, y) => x.points - y.points).slice(0, 3).map((f) => `${f.name} (${f.points > 0 ? "+" : ""}${f.points})`).join("; ") : "";
-      risks.push({ account: a, prevScore: b?.score ?? null, prevStatus: b?.status ?? null, delta, worsened, drivers });
+      const worstFirst = ex ? ex.fired.slice().sort((x, y) => x.points - y.points) : [];
+      const drivers = worstFirst.slice(0, 3).map((f) => `${f.name} (${f.points > 0 ? "+" : ""}${f.points})`).join("; ");
+      const actions = [...new Set(worstFirst.map((f) => (recOf.get(f.ruleId) ?? f.recommendation ?? "").trim()).filter(Boolean))].slice(0, 3);
+      risks.push({ account: a, prevScore: b?.score ?? null, prevStatus: b?.status ?? null, delta, worsened, drivers, actions });
     }
   }
   risks.sort((x, y) => Number(y.worsened) - Number(x.worsened) || RANK[y.account.status ?? "green"] - RANK[x.account.status ?? "green"] || (x.delta ?? 0) - (y.delta ?? 0));
@@ -7160,7 +7931,10 @@ export function buildDigest(ctx: TenantCtx) {
     }
   stale.sort((x, y) => (x.lastUpdated ?? "").localeCompare(y.lastUpdated ?? ""));
 
-  return { periodDays, since, schedule: t.report_schedule, accounts: accounts.length, risks, renewals, stale };
+  // open + acknowledged alerts on the accounts in view (same visibility)
+  const alerts: AlertRow[] = scopedAlerts(ctx, { status: "active" }, 5000);
+
+  return { periodDays, since, schedule: t.report_schedule, accounts: accounts.length, risks, alerts, renewals, stale };
 }
 
 export function digestSheets(d: ReturnType<typeof buildDigest>) {
@@ -7169,7 +7943,13 @@ export function digestSheets(d: ReturnType<typeof buildDigest>) {
       Account: r.account.name, Owner: r.account.owner_name ?? "", "Business Unit": r.account.bu_name ?? "",
       Status: statusLabel(r.account.status, ""), Score: r.account.score, "Status at period start": r.prevStatus ? statusLabel(r.prevStatus) : "n/a",
       "Score at period start": r.prevScore ?? "", "Score change": r.delta ?? "", Worsened: r.worsened ? "Yes" : "No",
-      "Renewal Date": r.account.renewal_date ?? "", "Top drivers": r.drivers,
+      "Renewal Date": r.account.renewal_date ?? "", "Top drivers": r.drivers, "Recommended actions": r.actions.join(" | "),
+    })),
+    "Open Alerts": d.alerts.map((a) => ({
+      Account: a.account_name, Owner: a.owner_name ?? "", "Business Unit": a.bu_name ?? "", Severity: SEVERITY_LABEL[a.severity],
+      Status: ALERT_STATUS_LABEL[a.status], Alert: a.rule_name, Trigger: a.trigger_summary,
+      Category: a.kind === "score_drop" ? "Score drop" : categoryLabel(a.category), "Recommended action": a.recommendation,
+      Opened: a.opened_at, "Age (days)": ageDays(a.opened_at), "Acknowledged by": a.acknowledged_name ?? "",
     })),
     "Upcoming Renewals": d.renewals.map((r) => ({
       Account: r.account.name, Owner: r.account.owner_name ?? "", "Business Unit": r.account.bu_name ?? "",
@@ -8058,7 +8838,7 @@ export function runRetention(now = Date.now()): { purged: string[]; failed: stri
 
 ### lib/schema.sql
 
-201 lines
+245 lines
 
 ```sql
 PRAGMA foreign_keys = ON;
@@ -8210,6 +8990,8 @@ CREATE TABLE IF NOT EXISTS metrics (
   editable_by TEXT NOT NULL DEFAULT 'admin' CHECK (editable_by IN ('admin','csm')),
   description TEXT NOT NULL DEFAULT '',
   sort_order INTEGER NOT NULL DEFAULT 0,
+  -- health driver category (older databases get it via additive migration in lib/db.ts)
+  category TEXT NOT NULL DEFAULT 'other' CHECK (category IN ('adoption','operational','engagement','sentiment','commercial','other')),
   UNIQUE (tenant_id, name)
 );
 
@@ -8235,7 +9017,15 @@ CREATE TABLE IF NOT EXISTS rules (
   flag TEXT NOT NULL DEFAULT 'none' CHECK (flag IN ('none','yellow','red')),
   active INTEGER NOT NULL DEFAULT 1,
   sort_order INTEGER NOT NULL DEFAULT 0,
-  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  -- recommended action shown when the rule fires (older databases get it via additive migration in lib/db.ts)
+  recommendation TEXT NOT NULL DEFAULT '',
+  -- 1 = open an alert when the rule fires (older databases: set where the rule has a flag)
+  raise_alert INTEGER NOT NULL DEFAULT 0,
+  -- 'metric' = condition on metric values; 'score_drop' = alert when the score falls drop_points within lookback_days
+  kind TEXT NOT NULL DEFAULT 'metric' CHECK (kind IN ('metric','score_drop')),
+  drop_points INTEGER,
+  lookback_days INTEGER
 );
 
 CREATE TABLE IF NOT EXISTS score_history (
@@ -8262,6 +9052,40 @@ CREATE TABLE IF NOT EXISTS audit_log (
 );
 CREATE INDEX IF NOT EXISTS idx_audit_tenant ON audit_log(tenant_id, created_at);
 CREATE INDEX IF NOT EXISTS idx_audit_account ON audit_log(account_id);
+
+-- early-warning alerts: opened when a rule with raise_alert fires, closed automatically when it stops firing,
+-- and worked by people (acknowledge, resolve with a reason, suppress with a reason, reopen).
+-- At most one open/acknowledged alert per account and rule.
+CREATE TABLE IF NOT EXISTS alerts (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  tenant_id INTEGER NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+  account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+  rule_id INTEGER REFERENCES rules(id) ON DELETE SET NULL,
+  rule_name TEXT NOT NULL,
+  kind TEXT NOT NULL DEFAULT 'rule' CHECK (kind IN ('rule','score_drop')),
+  severity TEXT NOT NULL CHECK (severity IN ('red','yellow','info')),
+  status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open','acknowledged','resolved','suppressed')),
+  trigger_summary TEXT NOT NULL DEFAULT '',
+  recommendation TEXT NOT NULL DEFAULT '',
+  category TEXT,
+  opened_at TEXT NOT NULL DEFAULT (datetime('now')),
+  acknowledged_at TEXT,
+  acknowledged_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  resolved_at TEXT,
+  resolved_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  resolution_type TEXT,
+  resolution_notes TEXT,
+  suppressed_at TEXT,
+  suppressed_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  suppression_reason TEXT,
+  suppression_notes TEXT,
+  suppressed_until TEXT,
+  auto_closed INTEGER NOT NULL DEFAULT 0,
+  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_alerts_tenant_status ON alerts(tenant_id, status);
+CREATE INDEX IF NOT EXISTS idx_alerts_account ON alerts(account_id);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_alerts_one_active ON alerts(account_id, rule_id) WHERE status IN ('open','acknowledged');
 ```
 
 ### lib/scope.ts
@@ -8346,25 +9170,31 @@ export function assignableOwners(ctx: TenantCtx): { id: number; name: string; em
 
 ### lib/scoring.ts
 
-133 lines
+217 lines
 
 ```ts
 import "server-only";
 import { db } from "./db";
 import { describeNode, evalNode, type StoredValue } from "./metric-utils";
-import type { ConditionNode, Explain, FiredRule, Metric, Rule, Status, Tenant } from "./types";
+import { ruleCategory } from "./categories";
+import { syncAlerts, type AlertTrigger } from "./alerts";
+import { todayIn } from "./dates";
+import type { ConditionNode, Explain, FiredRule, Metric, Rule, Status, Tenant, TrendAlert } from "./types";
 
 const RANK: Record<Status, number> = { green: 0, yellow: 1, red: 2 };
 const worst = (a: Status, b: Status | null): Status => (b && RANK[b] > RANK[a] ? b : a);
 
-interface Ctx { tenant: Tenant; metrics: Map<number, Metric>; rules: { rule: Rule; cond: ConditionNode }[] }
+interface Ctx { tenant: Tenant; metrics: Map<number, Metric>; rules: { rule: Rule; cond: ConditionNode }[]; dropRules: Rule[] }
 
 function loadCtx(tenantId: number): Ctx {
   const tenant = db().prepare("SELECT * FROM tenants WHERE id = ?").get(tenantId) as Tenant;
   const metrics = new Map(
     (db().prepare("SELECT * FROM metrics WHERE tenant_id = ?").all(tenantId) as Metric[]).map((m) => [m.id, m])
   );
-  const rules = (db().prepare("SELECT * FROM rules WHERE tenant_id = ? AND active = 1 ORDER BY sort_order, id").all(tenantId) as Rule[])
+  const all = db().prepare("SELECT * FROM rules WHERE tenant_id = ? AND active = 1 ORDER BY sort_order, id").all(tenantId) as Rule[];
+  // score-drop rules have no metric condition: they never take part in condition evaluation or points
+  const dropRules = all.filter((r) => r.kind === "score_drop" && (r.drop_points ?? 0) > 0 && (r.lookback_days ?? 0) > 0);
+  const rules = all.filter((r) => r.kind !== "score_drop")
     .map((rule) => {
       try {
         return { rule, cond: JSON.parse(rule.condition_json) as ConditionNode };
@@ -8373,7 +9203,7 @@ function loadCtx(tenantId: number): Ctx {
       }
     })
     .filter((x): x is { rule: Rule; cond: ConditionNode } => !!x);
-  return { tenant, metrics, rules };
+  return { tenant, metrics, rules, dropRules };
 }
 
 export function computeExplain(c: Ctx, values: Map<number, StoredValue>): Explain {
@@ -8381,7 +9211,7 @@ export function computeExplain(c: Ctx, values: Map<number, StoredValue>): Explai
   let flagStatus: Status | null = null;
   for (const { rule, cond } of c.rules) {
     if (evalNode(cond, c.metrics, values)) {
-      fired.push({ ruleId: rule.id, name: rule.name, points: rule.points, flag: rule.flag, reason: describeNode(cond, c.metrics) });
+      fired.push({ ruleId: rule.id, name: rule.name, points: rule.points, flag: rule.flag, reason: describeNode(cond, c.metrics), recommendation: rule.recommendation ?? "", category: ruleCategory(cond, c.metrics) });
       if (rule.flag !== "none") flagStatus = worst(flagStatus ?? "green", rule.flag);
     }
   }
@@ -8392,13 +9222,69 @@ export function computeExplain(c: Ctx, values: Map<number, StoredValue>): Explai
   return { base, fired, rawScore, score, thresholdStatus, flagStatus, status: worst(thresholdStatus, flagStatus), computedAt: new Date().toISOString() };
 }
 
+/** Current category of every active rule (for explanations stored before rules had one). */
+export function ruleCategories(tenantId: number) {
+  const c = loadCtx(tenantId);
+  return new Map(c.rules.map(({ rule, cond }) => [rule.id, ruleCategory(cond, c.metrics)]));
+}
+
 function valuesFor(accountId: number): Map<number, StoredValue> {
   const rows = db().prepare("SELECT metric_id, value_num, value_text FROM metric_values WHERE account_id = ?").all(accountId) as
     (StoredValue & { metric_id: number })[];
   return new Map(rows.map((r) => [r.metric_id, { value_num: r.value_num, value_text: r.value_text }]));
 }
 
-function persist(tenantId: number, accountId: number, e: Explain) {
+/** Alerts the explanation calls for: each fired rule with raise_alert (severity = its flag, Info without one). */
+function alertTriggers(c: Ctx, e: Explain): AlertTrigger[] {
+  const byId = new Map(c.rules.map((r) => [r.rule.id, r.rule]));
+  return e.fired.filter((f) => byId.get(f.ruleId)?.raise_alert).map((f) => ({
+    ruleId: f.ruleId, ruleName: f.name, kind: "rule" as const, severity: f.flag === "none" ? "info" as const : f.flag,
+    summary: f.reason, recommendation: f.recommendation ?? "", category: f.category ?? null,
+  }));
+}
+
+const sqlTs = (d: Date) => d.toISOString().replace("T", " ").slice(0, 19);
+
+/**
+ * Score-drop rules met by the new score: the highest score the account held at any time in the last N days
+ * (the score in effect when the window started, or any recorded since) minus the new score >= X points.
+ */
+function scoreDrops(c: Ctx, accountId: number, newScore: number, now = new Date()): TrendAlert[] {
+  const out: TrendAlert[] = [];
+  for (const r of c.dropRules) {
+    const start = sqlTs(new Date(now.getTime() - r.lookback_days! * 864e5));
+    const before = db().prepare("SELECT score FROM score_history WHERE account_id = ? AND recorded_at <= ? ORDER BY recorded_at DESC, id DESC LIMIT 1").get(accountId, start) as { score: number } | undefined;
+    const within = db().prepare("SELECT MAX(score) m FROM score_history WHERE account_id = ? AND recorded_at > ?").get(accountId, start) as { m: number | null };
+    const peaks = [before?.score, within.m].filter((x): x is number => x != null);
+    if (!peaks.length) continue;
+    const from = Math.max(...peaks);
+    const drop = Math.round((from - newScore) * 10) / 10;
+    if (drop >= r.drop_points!) out.push({ ruleId: r.id, name: r.name, flag: r.flag, drop, from, to: newScore, days: r.lookback_days!, recommendation: r.recommendation ?? "" });
+  }
+  return out;
+}
+
+export const trendSummary = (t: TrendAlert) => `Health dropped ${t.drop} points in ${t.days} day${t.days === 1 ? "" : "s"} (${t.from} → ${t.to})`;
+
+function persist(c: Ctx, tenantId: number, accountId: number, e: Explain) {
+  // one transaction (a savepoint when called inside a slice): the score and its alerts change together
+  db().transaction(() => {
+    // trend alerts are judged on the new score against the history before it is written
+    const trend = c.dropRules.length ? scoreDrops(c, accountId, e.score) : [];
+    if (trend.length) {
+      e.trend = trend;
+      for (const t of trend) if (t.flag !== "none") { e.flagStatus = worst(e.flagStatus ?? "green", t.flag); e.status = worst(e.status, t.flag); }
+    }
+    writeScore(tenantId, accountId, e);
+    const triggers = [...alertTriggers(c, e), ...trend.map((t) => ({
+      ruleId: t.ruleId, ruleName: t.name, kind: "score_drop" as const, severity: t.flag === "none" ? "info" as const : t.flag,
+      summary: trendSummary(t), recommendation: t.recommendation ?? "", category: null,
+    }))];
+    syncAlerts(tenantId, accountId, triggers, new Set([...e.fired.map((f) => f.ruleId), ...trend.map((t) => t.ruleId)]));
+  })();
+}
+
+function writeScore(tenantId: number, accountId: number, e: Explain) {
   const prev = db().prepare("SELECT score, status FROM score_history WHERE account_id = ? ORDER BY id DESC LIMIT 1").get(accountId) as
     | { score: number; status: string }
     | undefined;
@@ -8411,13 +9297,13 @@ function persist(tenantId: number, accountId: number, e: Explain) {
 
 export function recalcAccount(tenantId: number, accountId: number) {
   const c = loadCtx(tenantId);
-  persist(tenantId, accountId, computeExplain(c, valuesFor(accountId)));
+  persist(c, tenantId, accountId, computeExplain(c, valuesFor(accountId)));
 }
 
 export function recalcAccounts(tenantId: number, accountIds: number[]) {
   const c = loadCtx(tenantId);
   db().transaction(() => {
-    for (const id of accountIds) persist(tenantId, id, computeExplain(c, valuesFor(id)));
+    for (const id of accountIds) persist(c, tenantId, id, computeExplain(c, valuesFor(id)));
   })();
 }
 
@@ -8459,7 +9345,7 @@ const fullGen = new Map<number, number>();
 export async function recalcAccountsAsync(tenantId: number, accountIds: number[]): Promise<boolean> {
   const gen = fullGen.get(tenantId) ?? 0;
   const c = loadCtx(tenantId);
-  return inSlices(accountIds, (id) => persist(tenantId, id, computeExplain(c, valuesFor(id))), () => (fullGen.get(tenantId) ?? 0) !== gen);
+  return inSlices(accountIds, (id) => persist(c, tenantId, id, computeExplain(c, valuesFor(id))), () => (fullGen.get(tenantId) ?? 0) !== gen);
 }
 
 /** Companies up to this size are rescored before the click returns; bigger ones in the background. */
@@ -8474,7 +9360,7 @@ export async function rescoreTenant(tenantId: number): Promise<{ count: number; 
   fullGen.set(tenantId, gen);
   const ids = (db().prepare("SELECT id FROM accounts WHERE tenant_id = ?").all(tenantId) as { id: number }[]).map((r) => r.id);
   const c = loadCtx(tenantId);
-  const job = inSlices(ids, (id) => persist(tenantId, id, computeExplain(c, valuesFor(id))), () => fullGen.get(tenantId) !== gen);
+  const job = inSlices(ids, (id) => persist(c, tenantId, id, computeExplain(c, valuesFor(id))), () => fullGen.get(tenantId) !== gen);
   if (ids.length < BACKGROUND_FROM) { await job; return { count: ids.length, background: false }; }
   job.catch((e) => console.error(`[rescore] company ${tenantId}:`, e));
   return { count: ids.length, background: true };
@@ -8482,6 +9368,28 @@ export async function rescoreTenant(tenantId: number): Promise<{ count: number; 
 
 export const rescoreMessage = (r: { count: number; background: boolean }) =>
   r.background ? `Rescoring ${r.count.toLocaleString("en-US")} accounts in the background; scores update within a minute.` : `Scores recalculated.`;
+
+/**
+ * Bump when explanations or alerts gain something that existing accounts should get without waiting for an
+ * edit (2026-12-17: recommendations, categories, alerts).
+ */
+export const SCORING_VERSION = "2026-12-17.score-drop";
+
+/**
+ * Once per India calendar day per company (on its first request of the day), and at once after a
+ * SCORING_VERSION change: rescore the company in time slices. Alerts depend on time as well as on values
+ * (a suppression ends, a score-drop window moves on), so they are re-checked at least daily.
+ * After a version change small companies are rescored before the page is shown; otherwise in the background.
+ */
+export async function ensureFreshScores(tenantId: number): Promise<void> {
+  const key = `rescore:${tenantId}`;
+  const want = `${SCORING_VERSION}|${todayIn()}`;
+  const last = (db().prepare("SELECT value FROM app_meta WHERE key = ?").get(key) as { value: string } | undefined)?.value;
+  if (last === want) return;
+  db().prepare("INSERT INTO app_meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(key, want);
+  const job = rescoreTenant(tenantId).catch((e) => console.error(`[rescore] company ${tenantId}:`, e));
+  if (last?.split("|")[0] !== SCORING_VERSION) await job;
+}
 ```
 
 ### lib/session-config.ts
@@ -8566,11 +9474,11 @@ export function flagLabel(f: "none" | "yellow" | "red"): string {
 
 ### lib/tenant-setup.ts
 
-55 lines
+63 lines
 
 ```ts
 import "server-only";
-import { db } from "./db";
+import { db, STARTER_METRIC_CATEGORIES } from "./db";
 import type { ConditionNode } from "./types";
 
 /**
@@ -8586,12 +9494,13 @@ const STARTER_METRICS = [
   { name: "Executive Sponsor Engaged", kind: "qualitative", format: "boolean", direction: "higher", editable_by: "csm", options: [], description: "Has the economic buyer / exec sponsor engaged this quarter?" },
 ] as const;
 
-type StarterRule = { name: string; points: number; flag: "none" | "yellow" | "red"; cond: (id: (n: string) => number) => ConditionNode };
+type StarterRule = { name: string; points: number; flag: "none" | "yellow" | "red"; recommendation: string; cond: (id: (n: string) => number) => ConditionNode };
 
 const STARTER_RULES: StarterRule[] = [
   {
     name: "Renewal at risk: renewal inside 90 days with weak adoption or negative sentiment",
     points: -30, flag: "red",
+    recommendation: "Book a renewal risk review with the executive sponsor this week and agree a recovery plan before the renewal date.",
     cond: (id) => ({ type: "group", op: "AND", children: [
       { type: "cond", metricId: id("Days to Renewal"), cmp: "<=", value: "90" },
       { type: "group", op: "OR", children: [
@@ -8601,28 +9510,35 @@ const STARTER_RULES: StarterRule[] = [
       ] },
     ] }),
   },
-  { name: "Low adoption", points: -20, flag: "yellow", cond: (id) => ({ type: "group", op: "AND", children: [{ type: "cond", metricId: id("Adoption"), cmp: "<", value: "40" }] }) },
-  { name: "Negative sentiment", points: -15, flag: "none", cond: (id) => ({ type: "group", op: "OR", children: [
+  { name: "Low adoption", points: -20, flag: "yellow", recommendation: "Run an adoption workshop and share a usage plan with the customer's admins within 14 days.", cond: (id) => ({ type: "group", op: "AND", children: [{ type: "cond", metricId: id("Adoption"), cmp: "<", value: "40" }] }) },
+  { name: "Negative sentiment", points: -15, flag: "none", recommendation: "Call the main contact to understand the concern and log the agreed next steps.", cond: (id) => ({ type: "group", op: "OR", children: [
     { type: "cond", metricId: id("Customer Sentiment"), cmp: "==", value: "At-Risk" },
     { type: "cond", metricId: id("Customer Sentiment"), cmp: "==", value: "Detractor" },
   ] }) },
-  { name: "NPS detractor territory", points: -10, flag: "none", cond: (id) => ({ type: "group", op: "AND", children: [{ type: "cond", metricId: id("NPS"), cmp: "<", value: "0" }] }) },
-  { name: "Multiple open escalations", points: -15, flag: "yellow", cond: (id) => ({ type: "group", op: "AND", children: [{ type: "cond", metricId: id("Open Escalations"), cmp: ">=", value: "2" }] }) },
-  { name: "No executive sponsor engagement", points: -10, flag: "none", cond: (id) => ({ type: "group", op: "AND", children: [{ type: "cond", metricId: id("Executive Sponsor Engaged"), cmp: "==", value: "No" }] }) },
+  { name: "NPS detractor territory", points: -10, flag: "none", recommendation: "Follow up on the NPS feedback personally and close the loop with what will change.", cond: (id) => ({ type: "group", op: "AND", children: [{ type: "cond", metricId: id("NPS"), cmp: "<", value: "0" }] }) },
+  { name: "Multiple open escalations", points: -15, flag: "yellow", recommendation: "Review open escalations with Support and send the customer a dated resolution plan.", cond: (id) => ({ type: "group", op: "AND", children: [{ type: "cond", metricId: id("Open Escalations"), cmp: ">=", value: "2" }] }) },
+  { name: "No executive sponsor engagement", points: -10, flag: "none", recommendation: "Schedule an executive business review to re-engage the sponsor this quarter.", cond: (id) => ({ type: "group", op: "AND", children: [{ type: "cond", metricId: id("Executive Sponsor Engaged"), cmp: "==", value: "No" }] }) },
 ];
 
 export function applyStarterConfig(tenantId: number) {
   const ids = new Map<string, number>();
   const ins = db().prepare(
-    "INSERT INTO metrics (tenant_id, name, kind, format, options_json, direction, editable_by, description, sort_order) VALUES (?,?,?,?,?,?,?,?,?)"
+    "INSERT INTO metrics (tenant_id, name, kind, format, options_json, direction, editable_by, description, sort_order, category) VALUES (?,?,?,?,?,?,?,?,?,?)"
   );
   STARTER_METRICS.forEach((m, i) => {
-    const r = ins.run(tenantId, m.name, m.kind, m.format, JSON.stringify(m.options), m.direction, m.editable_by, m.description, i);
+    const r = ins.run(tenantId, m.name, m.kind, m.format, JSON.stringify(m.options), m.direction, m.editable_by, m.description, i, STARTER_METRIC_CATEGORIES[m.name] ?? "other");
     ids.set(m.name, Number(r.lastInsertRowid));
   });
   const id = (n: string) => ids.get(n)!;
-  const insR = db().prepare("INSERT INTO rules (tenant_id, name, condition_json, points, flag, sort_order) VALUES (?,?,?,?,?,?)");
-  STARTER_RULES.forEach((r, i) => insR.run(tenantId, r.name, JSON.stringify(r.cond(id)), r.points, r.flag, i));
+  const insR = db().prepare("INSERT INTO rules (tenant_id, name, condition_json, points, flag, sort_order, recommendation, raise_alert) VALUES (?,?,?,?,?,?,?,?)");
+  // rules that flag Amber/Red raise alerts
+  STARTER_RULES.forEach((r, i) => insR.run(tenantId, r.name, JSON.stringify(r.cond(id)), r.points, r.flag, i, r.recommendation, r.flag !== "none" ? 1 : 0));
+  // trend alert: no points, no condition; fires when the health score falls 20+ points within 7 days
+  db().prepare(
+    `INSERT INTO rules (tenant_id, name, condition_json, points, flag, sort_order, recommendation, raise_alert, kind, drop_points, lookback_days)
+     VALUES (?, ?, ?, 0, 'red', ?, ?, 1, 'score_drop', 20, 7)`
+  ).run(tenantId, "Sharp health drop: 20+ points in 7 days", JSON.stringify({ type: "group", op: "AND", children: [] }), STARTER_RULES.length,
+    "Investigate adoption and support issues; schedule a recovery call within 48 hours.");
 }
 ```
 
@@ -8650,7 +9566,7 @@ export function formulaError(label: string, s: string): string | null {
 }
 
 /** Longest text accepted per field (H4). Names and short fields 200, e-mail 254, longer free text 2,000. */
-export const TEXT_LIMITS = { name: 200, email: 254, segment: 60, long: 2000, options: 4000 } as const;
+export const TEXT_LIMITS = { name: 200, email: 254, segment: 60, long: 2000, options: 4000, recommendation: 500 } as const;
 const FIELD_MAX: Record<string, number> = { email: TEXT_LIMITS.email, admin_email: TEXT_LIMITS.email, description: TEXT_LIMITS.long, options: TEXT_LIMITS.options };
 
 const pretty = (k: string) => k.replace(/^_+|_id$/g, "").replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase());
@@ -8752,9 +9668,11 @@ export function otpauthUri(secret: string, account: string, issuer: string) {
 
 ### lib/types.ts
 
-54 lines
+79 lines
 
 ```ts
+import type { MetricCategory } from "./categories";
+
 /** Stored enum. "yellow" is shown as "Amber" in the UI (see lib/status.ts); the value stays for compatibility. */
 export type Status = "green" | "yellow" | "red";
 export type MetricFormat = "percent" | "number" | "currency" | "picklist" | "boolean";
@@ -8783,6 +9701,8 @@ export interface Metric {
   id: number; tenant_id: number; name: string; kind: "quantitative" | "qualitative";
   format: MetricFormat; options_json: string; direction: "higher" | "lower";
   editable_by: "admin" | "csm"; description: string; sort_order: number;
+  /** Adoption, Operational, ... (see lib/categories.ts) */
+  category: MetricCategory;
 }
 
 export interface Account {
@@ -8800,12 +9720,33 @@ export type ConditionNode =
 export interface Rule {
   id: number; tenant_id: number; name: string; condition_json: string; points: number;
   flag: "none" | "yellow" | "red"; active: number; sort_order: number;
+  /** what the account owner should do when this rule fires (shown in explanations, the Digest and alerts) */
+  recommendation: string;
+  /** 1 = an alert is opened while this rule fires */
+  raise_alert: number;
+  /** metric = condition on metric values (adds points); score_drop = trend alert, no points, no condition */
+  kind: "metric" | "score_drop";
+  /** score_drop only: alert when the health score falls by at least drop_points within lookback_days */
+  drop_points: number | null; lookback_days: number | null;
 }
 
-export interface FiredRule { ruleId: number; name: string; points: number; flag: "none" | "yellow" | "red"; reason: string }
+/** A score-drop rule that is met: the score fell by `drop` points within `days` days (from the highest score then). */
+export interface TrendAlert {
+  ruleId: number; name: string; flag: "none" | "yellow" | "red"; drop: number; from: number; to: number; days: number; recommendation?: string;
+}
+
+export interface FiredRule {
+  ruleId: number; name: string; points: number; flag: "none" | "yellow" | "red"; reason: string;
+  /** recommended action at scoring time (older explanations have none) */
+  recommendation?: string;
+  /** category of the metrics in the rule's condition, at scoring time (older explanations have none) */
+  category?: MetricCategory;
+}
 export interface Explain {
   base: number; fired: FiredRule[]; rawScore: number; score: number;
   thresholdStatus: Status; flagStatus: Status | null; status: Status; computedAt: string;
+  /** score-drop rules that are met (no points; their flag can worsen the status like any rule flag) */
+  trend?: TrendAlert[];
 }
 
 export type ActionResult = { ok?: string; error?: string } | null;
@@ -8913,7 +9854,7 @@ db.close();
 
 ### scripts/seed-demo.mjs
 
-146 lines
+151 lines
 
 ```js
 // Seeds a clean, realistic DEMO tenant for the product video (or a sales demo).
@@ -9006,6 +9947,11 @@ const seed = db.transaction(() => {
     days: metric("Days to Renewal", "quantitative", "number", "higher", "admin", [], "Calendar days until the contract renews.", 4),
     esc: metric("Open Escalations", "quantitative", "number", "lower", "admin", [], "Open P1/P2 tickets or executive complaints.", 5),
   };
+  // health driver categories (column exists on databases created from lib/schema.sql since 2026-12-17)
+  if (db.prepare("PRAGMA table_info(metrics)").all().some((x) => x.name === "category")) {
+    const cat = db.prepare("UPDATE metrics SET category = ? WHERE id = ?");
+    [[M.arr, "commercial"], [M.adopt, "adoption"], [M.attr, "commercial"], [M.sent, "sentiment"], [M.days, "commercial"], [M.esc, "operational"]].forEach(([id, c]) => cat.run(c, id));
+  }
   const c = (metricId, cmp, value) => ({ type: "cond", metricId, cmp, value });
   const g = (op, ...children) => ({ type: "group", op, children });
   const rules = [

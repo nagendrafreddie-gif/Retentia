@@ -2,7 +2,7 @@
 
 > **Audience:** Retentia platform owners (Platform Super Admin, `superadmin@platform.io`)
 > **Product build:** Retentia 0.1.0 · Next.js 16 · SQLite (`better-sqlite3`) · runs locally
-> **Edition:** 17 December 2026. Adds the 16 December release: one-time passwords and a forced password change at first sign-in, sign-in lockout, Super Admin authenticator-app sign-in and the recovery tool, browser security headers, input and number limits, India-time calendar dates, duplicate and date-order checks on import, red * on required fields, filters that apply on their own, plan tiers with seat ranges, editable Company Admin name and e-mail, per-company data retention with backup-before-delete, bulk account reassignment, transfer vs. delete user, the backup / restore scripts and hosting a tester copy. (14 December edition: customer Parent / Child hierarchies, the Dashboard, Amber naming, internal business-unit hierarchies, country fields and profile photos.) Appendix B lists every change.
+> **Edition:** 17 December 2026 (evening). Adds the 17 December features: the **Alerts** workflow, score-drop (trend) alerts, a recommended action per health rule, and metric categories with health drivers by category (Sections 1.1, 2.3, 4.3, 5.1, Appendix B). The morning edition added the 16 December release: one-time passwords and a forced password change at first sign-in, sign-in lockout, Super Admin authenticator-app sign-in and the recovery tool, browser security headers, input and number limits, India-time calendar dates, duplicate and date-order checks on import, red * on required fields, filters that apply on their own, plan tiers with seat ranges, editable Company Admin name and e-mail, per-company data retention with backup-before-delete, bulk account reassignment, transfer vs. delete user, the backup / restore scripts and hosting a tester copy. (14 December edition: customer Parent / Child hierarchies, the Dashboard, Amber naming, internal business-unit hierarchies, country fields and profile photos.) Appendix B lists every change.
 > **Worked example:** onboarding the fictional client **Acme Cloud Corp** (all names, e-mail addresses and accounts in this manual are demo data)
 
 ## About this manual
@@ -54,11 +54,12 @@ Retentia is a single Next.js 16 (App Router) application with React 19 server co
 | Input limits | `lib/text-input.ts`, `lib/metric-utils.ts`, `lib/dates.ts` | Text length limits, formula-injection guard, strict number parsing with ranges, calendar-date parsing in India time |
 | Company lifecycle | `lib/plans.ts`, `lib/retention.ts`, `instrumentation.ts` | Plan-tier seat ranges; delete-after-suspension periods, hourly retention check, verified backup before any deletion |
 | Platform Console UI | `app/platform/*` | Companies, tenant detail, Platform Audit Log, Platform Settings |
-| Client workspace UI | `app/w/*` | Overview, Dashboard, Accounts, Digest & Action Report, My profile, Company Admin pages; a header bar with the user's name, designation, country badge and avatar on every page |
-| Server actions | `app/actions/platform.ts`, `auth.ts`, `org.ts`, `accounts.ts`, `import.ts`, `config.ts`, `profile.ts` | Every write; each one re-checks authorization on the server |
+| Client workspace UI | `app/w/*` | Overview, Dashboard, Accounts, Alerts, Digest & Action Report, My profile, Company Admin pages; a header bar with the user's name, designation, country badge and avatar on every page |
+| Server actions | `app/actions/platform.ts`, `auth.ts`, `org.ts`, `accounts.ts`, `import.ts`, `config.ts`, `profile.ts`, `alerts.ts` | Every write; each one re-checks authorization on the server |
 | Data scoping | `lib/scope.ts`, `lib/bu.ts` | Recursive-CTE visibility: own book + reporting subtree + granted internal business units (including all their sub-units) / accounts + every Child of a customer Parent account owned within the subtree, always constrained by `tenant_id` |
 | Customer account hierarchy | `lib/hierarchy.ts`, `lib/hierarchy-shared.ts` | Parent / Child links on `accounts` (`parent_account_id`, `child_dimension_type`, `child_segment_label`): same-tenant, two-level and cycle checks (`assertValidParent`), ARR metric lookup and the family roll-up maths (`familyStats`) |
-| Scoring | `lib/scoring.ts`, `lib/status.ts` | `score = clamp(base + Σ points of fired rules, 0, max(100, base))`, then Green/Amber/Red bands and rule flags. The stored status enum stays `green`/`yellow`/`red`; `lib/status.ts` displays `yellow` as **Amber** |
+| Scoring | `lib/scoring.ts`, `lib/status.ts` | `score = clamp(base + Σ points of fired rules, 0, max(100, base))`, then Green/Amber/Red bands and rule flags. Score-drop rules compare the new score with the peak of the last N days and can only worsen the status. The stored status enum stays `green`/`yellow`/`red`; `lib/status.ts` displays `yellow` as **Amber** |
+| Alerts | `lib/alerts.ts`, `lib/alert-shared.ts`, `lib/categories.ts` | `syncAlerts` runs inside every scoring transaction: opens, reopens (after a suppression ends) and auto-resolves alerts; `scopedAlerts` lists them with the same visibility as Accounts. `ensureFreshScores` rescores each company once a day (and after a scoring-version change) on its first signed-in request, so time-based alerts stay current. Metric categories and a rule's category (most frequent category of its metrics) |
 | Reference data | `lib/countries.ts` | Static ISO-3166 country list (no network calls) used by user and business-unit country fields |
 | Audit | `lib/audit.ts` | Writes `audit_log` rows with `scope` `platform` or `company` and the `via_impersonation` flag |
 | Database | `lib/db.ts`, `lib/schema.sql` | Opens `data/retentia.db` in WAL mode with foreign keys on, applies the schema and additive migrations, seeds the Super Admin if none exists |
@@ -76,7 +77,7 @@ Retentia is a single Next.js 16 (App Router) application with React 19 server co
 | `/platform/tenants/[id]` | Super Admin | Tenant detail: profile & plan, Company Admins, **Inspect workspace →**, suspend/activate |
 | `/platform/audit` | Super Admin | **Platform Audit Log** with company filter and text search |
 | `/platform/settings` | Super Admin | **Platform Settings**: brand, domain, Super Admin identity, password |
-| `/w`, `/w/dashboard`, `/w/accounts`, `/w/digest`, `/w/profile` | Tenant users, inspecting Super Admin | Overview, Dashboard (charts + **Export to PDF**), Accounts (accepts `status`, `renewal`, `bu`, `owner` query parameters), Digest & Action Report, My profile; all scoped to each user's visibility |
+| `/w`, `/w/dashboard`, `/w/accounts`, `/w/alerts`, `/w/digest`, `/w/profile` | Tenant users, inspecting Super Admin | Overview, Dashboard (charts + **Export to PDF**), Accounts (accepts `status`, `renewal`, `bu`, `owner` query parameters), Alerts (accepts `status`, `severity`, `owner`, `bu`, `category`, `kind`, `account`), Digest & Action Report, My profile; all scoped to each user's visibility |
 | `/uploads/avatars/[file]` | Signed-in users of the same company (or the photo's owner) | Serves uploaded profile photos from `data/uploads/avatars/`; `401` without a session, `404` for another company's photo |
 | `/w/admin/*` | Company Admins, inspecting Super Admin | Import, Users & Access, Roles & Business Units, Metric Registry, Health Rules, Scoring & Schedule, Company Audit Log |
 | `/api/accounts/export`, `/api/digest/export`, `/api/template` | Signed-in tenant context (template: admins only) | `.xlsx` / `.csv` downloads; return `401 Unauthorized` without a valid session |
@@ -93,7 +94,8 @@ Retentia is a single Next.js 16 (App Router) application with React 19 server co
 | `app_meta` | `key`, `value` | Records one-off maintenance steps that already ran (for example the published-password rotation) |
 | `roles` | `tenant_id`, `name` | Tenant-defined labels |
 | `business_units` | `tenant_id`, `name`, `parent_bu_id` (→ `business_units.id`, `ON DELETE SET NULL`), `country`, `industry_sector` | Tenant-defined, nestable to any depth; the app refuses a parent that would create a loop |
-| `accounts`, `metrics`, `metric_values`, `rules`, `score_history` | all carry `tenant_id` | Customer data, metric registry, rule engine and score history. `accounts.status` and `rules.flag` keep the values `green` / `yellow` / `red` (shown as Green / Amber / Red) |
+| `accounts`, `metrics`, `metric_values`, `rules`, `score_history` | all carry `tenant_id` | Customer data, metric registry, rule engine and score history. `accounts.status` and `rules.flag` keep the values `green` / `yellow` / `red` (shown as Green / Amber / Red). `metrics.category` (`adoption`, `operational`, `engagement`, `sentiment`, `commercial`, `other`); `rules.recommendation`, `rules.raise_alert`, `rules.kind` (`metric` / `score_drop`), `rules.drop_points`, `rules.lookback_days` |
+| `alerts` | `tenant_id`, `account_id`, `rule_id`, `rule_name`, `kind`, `severity` (`red`/`yellow`/`info`), `status` (`open`/`acknowledged`/`resolved`/`suppressed`), `trigger_summary`, `recommendation`, `category`, who/when columns for each step, `resolution_type`, `resolution_notes`, `suppression_reason`, `suppression_notes`, `suppressed_until`, `auto_closed` | One active (open or acknowledged) alert per account and rule, enforced by the partial unique index `idx_alerts_one_active`. Deleting a company or account deletes its alerts; deleting a rule keeps its alerts with `rule_id = NULL` (they are auto-resolved) |
 | `user_bu_grants`, `user_account_grants` | `tenant_id`, `user_id`, `bu_id` / `account_id` | Extra cross-scope access |
 | `audit_log` | `scope`, `tenant_id`, `account_id`, `actor_email`, `via_impersonation`, `action`, `details`, `created_at` | Append-only from the application's point of view |
 
@@ -322,23 +324,26 @@ If an e-mail is already registered anywhere on the platform the form keeps your 
 
 **Starter configuration created for every new company** (`lib/tenant-setup.ts`). It is ordinary tenant data that the Company Admin can edit or delete.
 
-| Starter metric | Type / format | Direction | Updated by |
-|---|---|---|---|
-| Adoption | Quantitative, percent | Higher is better | Import / Admin |
-| Days to Renewal | Quantitative, number | Higher is better | Import / Admin |
-| NPS | Quantitative, number | Higher is better | Import / Admin |
-| Open Escalations | Quantitative, number | Lower is better | Import / Admin |
-| Customer Sentiment | Qualitative, picklist (Advocate, Positive, Neutral, At-Risk, Detractor) | Higher is better | CSM & Manager |
-| Executive Sponsor Engaged | Qualitative, boolean | Higher is better | CSM & Manager |
+| Starter metric | Type / format | Direction | Updated by | Category |
+|---|---|---|---|---|
+| Adoption | Quantitative, percent | Higher is better | Import / Admin | Adoption |
+| Days to Renewal | Quantitative, number | Higher is better | Import / Admin | Commercial |
+| NPS | Quantitative, number | Higher is better | Import / Admin | Sentiment |
+| Open Escalations | Quantitative, number | Lower is better | Import / Admin | Operational |
+| Customer Sentiment | Qualitative, picklist (Advocate, Positive, Neutral, At-Risk, Detractor) | Higher is better | CSM & Manager | Sentiment |
+| Executive Sponsor Engaged | Qualitative, boolean | Higher is better | CSM & Manager | Engagement |
 
-| Starter rule | Points | Flag |
-|---|---|---|
-| Renewal at risk: renewal inside 90 days with weak adoption or negative sentiment | −30 | Red |
-| Low adoption (Adoption < 40) | −20 | Amber |
-| Negative sentiment (At-Risk or Detractor) | −15 | none |
-| NPS detractor territory (NPS < 0) | −10 | none |
-| Multiple open escalations (≥ 2) | −15 | Amber |
-| No executive sponsor engagement | −10 | none |
+| Starter rule | Points | Flag | Alert | Recommended action |
+|---|---|---|---|---|
+| Renewal at risk: renewal inside 90 days with weak adoption or negative sentiment | −30 | Red | Yes | Book a renewal risk review with the executive sponsor this week and agree a recovery plan before the renewal date. |
+| Low adoption (Adoption < 40) | −20 | Amber | Yes | Run an adoption workshop and share a usage plan with the customer's admins within 14 days. |
+| Negative sentiment (At-Risk or Detractor) | −15 | none | No | Call the main contact to understand the concern and log the agreed next steps. |
+| NPS detractor territory (NPS < 0) | −10 | none | No | Follow up on the NPS feedback personally and close the loop with what will change. |
+| Multiple open escalations (≥ 2) | −15 | Amber | Yes | Review open escalations with Support and send the customer a dated resolution plan. |
+| No executive sponsor engagement | −10 | none | No | Schedule an executive business review to re-engage the sponsor this quarter. |
+| Sharp health drop: 20+ points in 7 days (score-drop rule) | 0 | Red | Always | Investigate adoption and support issues; schedule a recovery call within 48 hours. |
+
+Companies created before 17 December keep their own rules: the upgrade did not add the score-drop rule to them, gave their existing rules no recommended action, turned on alerts for every rule that has an Amber or Red flag, and set categories only on metrics whose names exactly match a starter metric (the rest are *Other*). The *Customer User Guide* (sections 2.3 and 3.8) explains how the client changes these.
 
 ![The tenant directory after onboarding: Acme Cloud Corp, Growth, 1 / 15 seats](screenshots/admin/09-tenant-directory.png)
 
@@ -615,6 +620,10 @@ node scripts/e2e-hierarchy.mjs
 | "A renewal date is a day off" | Account page, Renewal date | Fixed in the 16 December release (dates are calendar days in India time). Re-enter the date once |
 | "A field can't be edited by CSMs" | **Metric Registry**: updated by "Import / Admin" vs "CSM & Manager" | Change the metric's editable-by setting |
 | "Who changed this?" | **Company Audit Log** and the account's own log | Read actor, time and before → after details |
+| "We have no alerts" | **Health Rules**: do rules show **& alert**? **Alerts** status filter *All statuses* | Tick *Raise an alert* on the rules that should alert. Alerts are created at the next scoring or on the company's first visit of the day; **Recalculate All Scores** creates them at once |
+| "An alert keeps coming back" | **Alerts** → *All statuses*; the account's *Alerts → History*; audit search `alert.` | The rule fires again after each resolution. Fix the cause, change the rule, or suppress with an end date |
+| "A score-drop alert is wrong" | Account page → *Score history* and the *Trend alert* line | The drop is measured from the highest score in the last N days, including the score just before the window. Adjust X / N on the rule if it is too sensitive |
+| "An alert vanished" | **Alerts** → *All statuses* | It was auto-resolved (*Cleared automatically*, with the reason in the notes) because the rule stopped firing, was deactivated or deleted, or *Raise an alert* was turned off |
 
 **Worked example (Acme Cloud Corp).** After the import Rachel asks why Lumen Edu Group is Red with a score of 70. While inspecting, open **Accounts** → **Lumen Edu Group**: Days to Renewal is 70 (≤ 90) and Adoption is 44% (< 50), so "Renewal at risk: renewal inside 90 days with weak adoption or negative sentiment" fired: −30 points and a Red flag. The score (100 − 30 = 70) sits in the Green band, but the Red flag escalates the status. No change is needed; the explanation is shown on the account page for the client.
 
@@ -685,7 +694,8 @@ The client sees its own side of the same story in **Company Audit Log** (`/w/adm
 | Organisation (company) | `role.create`, `role.rename`, `role.delete`, `bu.create`, `bu.rename`, `bu.delete` |
 | Users (company) | `user.create`, `user.update` (field-by-field before → after), `user.access_grants.set`, `user.enable`, `user.disable`, `user.reset_password`, `user.unlock`, `user.offboard_transfer`, `user.delete`, `user.password.change`, `user.profile.update`, `user.avatar.*` |
 | Accounts & data | `account.create`, `account.update` (bulk moves read "… (bulk reassignment)"), `account.metric.update`, `account.delete`, `account.import`, `import.complete`, `scores.recalculate_all` |
-| Configuration | `metric.create`, `metric.update`, `metric.delete`, `rule.save`, `rule.delete`, `rule.activate`, `rule.deactivate`, `settings.update` |
+| Configuration | `metric.create`, `metric.update`, `metric.delete`, `rule.save` (details include `kind`, `drop_points`, `recommendation`, `raise_alert`), `rule.delete`, `rule.activate`, `rule.deactivate`, `settings.update` |
+| Alerts | By people: `alert.acknowledge`, `alert.resolve` (type and notes), `alert.suppress` (reason, notes, until), `alert.reopen`. By Retentia (actor `system`): `alert.open`, `alert.reopen` (a suppression ended and the rule still fires), `alert.auto_resolve` (with the reason) |
 
 The screens show the latest 500 rows. For older history query the database directly (read-only), for example:
 
@@ -965,4 +975,8 @@ Every change below is a separate commit in the Retentia git repository (16–17 
 | `7c995b3` | Clearer lock message; *Locked until* badges and Unlock buttons for Company Admin and Super Admin | 1.2, 5.1, 5.4 |
 | `57b3a40` | Profile-photo route committed (`.gitignore` had hidden it from GitHub and the tester copy) | Section 6 |
 | `54af00f` | Days to Renewal has one source per account: automatic and read-only while a Renewal date is set | 2.7 |
+| `ededba4` | Recommended action per health rule (rules, account page, Digest, exports) | 2.3 |
+| `2e20abf` | Metric categories; *Drivers by category* on the account page and *Health drivers by category* on the Dashboard | 1.1, 2.3 |
+| `40dd2b9` | Alert workflow: Alerts page and badge, acknowledge / resolve / suppress / reopen, auto-resolve, Dashboard tile, Digest section and export sheet | 1.1, 4.3, 5.1 |
+| `4b66c41` | Score-drop (trend) rules and alerts; daily rescore so time-based alerts stay current | 1.1, 2.3, 4.3 |
 | (outside the app) | Tester copy on port 3100 with a Cloudflare quick tunnel | Section 6 |

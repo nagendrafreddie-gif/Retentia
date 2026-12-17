@@ -5,7 +5,7 @@
 # Retentia User Guide & Role-Based Playbook
 
 > **Audience:** Client Admins, Customer Success Managers (CSMs), and CS / Revenue leaders at organizations using Retentia
-> **Applies to:** the Retentia customer workspace (`/w`) · Edition 1.3 · 17 December 2026 (adds: choosing your own password at first sign-in, sign-in lockout with Unlock, automatic Days to Renewal, red * on required fields, filters that apply on their own, reassigning several accounts at once, transfer vs. delete user, and safer imports: duplicate names, date order, number ranges, India-time dates. 1.2 added customer Parent / Child hierarchies; 1.1 the Dashboard, Amber naming, internal business-unit hierarchies, country fields and profile photos.) Section 5.4 lists what changed.
+> **Applies to:** the Retentia customer workspace (`/w`) · Edition 1.4 · 17 December 2026 (adds: the **Alerts** workflow, score-drop alerts, a recommended action on each rule, and metric categories with health drivers by category. 1.3 added choosing your own password at first sign-in, sign-in lockout with Unlock, automatic Days to Renewal, red * on required fields, filters that apply on their own, reassigning several accounts at once, transfer vs. delete user, and safer imports: duplicate names, date order, number ranges, India-time dates. 1.2 added customer Parent / Child hierarchies; 1.1 the Dashboard, Amber naming, internal business-unit hierarchies, country fields and profile photos.) Sections 5.4 and 5.5 list what changed.
 > **Example workspace:** every screenshot and number comes from *Northstar Cloud*, a fictional demo company with 12 accounts. All names, companies and e-mail addresses (`@northstar.demo`) are fictional.
 
 ## About this guide
@@ -40,12 +40,13 @@ A rule can also *flag* an account Amber or Red regardless of its score. Part 3 e
 | Overview | Portfolio KPIs (each card opens the matching accounts), top risks, health by internal business unit | Everyone |
 | Dashboard | Live charts of health, business units, renewals, drivers and countries, with **Export to PDF** | Everyone |
 | Accounts | Account directory with customer Parent / Child families, filters, export, account detail pages | Everyone |
-| Digest & Action Report | Weekly (or daily/monthly) list of risks, score drops, renewals and stale data | Everyone |
+| Alerts | Early warnings raised by rules and score drops, each with a recommended action; acknowledge, resolve, suppress or reopen them. The red badge counts the open ones | Everyone |
+| Digest & Action Report | Weekly (or daily/monthly) list of risks, score drops, open alerts, renewals and stale data | Everyone |
 | Import Excel / CSV | Upload and map spreadsheets | Client Admins |
 | Users & Access | Add users, reporting lines, extra access, transfer and delete users | Client Admins |
 | Roles & Business Units | Your own job titles and teams | Client Admins |
 | Metric Registry | The signals your organization tracks | Client Admins |
-| Health Rules | The rules that deduct or add points and raise flags | Client Admins |
+| Health Rules | The rules that deduct or add points, raise flags and alerts, and carry a recommended action | Client Admins |
 | Scoring & Schedule | Score bands, report cadence, renewal and staleness windows | Client Admins |
 | Company Audit Log | Every change made in your workspace | Client Admins |
 | My profile | Your photo or avatar, personal & employment details, and password | Everyone |
@@ -299,12 +300,45 @@ The **Metric Registry** lists the signals your organization tracks. Each metric 
 - **Format:** Percentage (%), Number (#), Currency ($), Picklist / Dropdown, or Boolean (Yes/No).
 - **Direction:** *Higher is better* or *Lower is better* (for example Open Escalations).
 - **Editable by:** *Import / Admin only* (system data you upload) or *CSM & Manager updatable* (judgement fields people maintain in the app).
+- **Category:** *Adoption*, *Operational*, *Engagement*, *Sentiment*, *Commercial* or *Other*. The category groups health points by theme on the account page and the Dashboard (*Health drivers by category*, section 4.6).
 
 ![Metric Registry for Northstar Cloud](screenshots/workspace/07-metric-registry.png)
+
+![Each metric shows its category; Add metric and Edit both have a Category list](screenshots/workspace/67-metrics-categories.png)
+
+![Editing Product Adoption: Category = Adoption](screenshots/workspace/68-metric-category-select.png)
+
+> **Categories after the 17 December update.** Metrics whose names match the starter metrics got their category automatically (Adoption → Adoption, Days to Renewal → Commercial, NPS and Customer Sentiment → Sentiment, Open Escalations → Operational, Executive Sponsor Engaged → Engagement). All other metrics start as **Other**: open each one, select **Edit** and pick the right category. Northstar Cloud's examples use ARR and Days to Renewal = Commercial, Product Adoption = Adoption, Client Attrition Risk = Sentiment, Executive Sponsor Sentiment = Engagement and Open Escalations = Operational.
 
 **Health Rules** turn metrics into points and flags. Each rule has a name, a points value (negative deducts, positive adds), an optional **flag** (Amber or Red), and a condition built from metrics with AND/OR groups. The list shows how many accounts each rule currently fires on.
 
 ![Health Rules: rule builder and Northstar Cloud's six active rules](screenshots/workspace/08-health-rules.png)
+
+Every rule also has two optional settings:
+
+- **Recommended action:** one or two sentences (up to 500 characters) telling the account owner what to do when the rule fires, for example *Book an executive save call this week and agree a written recovery plan with the sponsor.* It is shown under the rule in *Health score explained*, on the rule's alerts, and in the Digest and its exports.
+- **Raise an alert when this rule fires:** opens an **alert** on the account (section 3.8) that someone must acknowledge and resolve. Choosing an Amber or Red flag ticks this box for you; you can untick it, or tick it for a rule without a flag (its alerts are then *Info*). The alert closes by itself when the rule stops firing. Rules that already had an Amber or Red flag before 17 December were switched to raise alerts automatically.
+
+In the rule list, a rule that raises alerts ends with **& alert**, and its recommended action is shown underneath.
+
+![Health Rules: each rule with its recommended action; "& alert" marks rules that raise alerts](screenshots/workspace/64-rules-recommendations-alerts.png)
+
+![Editing a rule: the Recommended action box and the Raise an alert tick box](screenshots/workspace/66-rule-editor-recommendation.png)
+
+#### Score-drop rules (trend alerts)
+
+A normal (*Metric*) rule looks at metric values. A **Score drop** rule looks at the health score itself: *alert when health drops by at least X points within N days*. Use it to catch an account that is sliding fast even before it reaches Red.
+
+1. On **Health Rules**, under **New rule**, choose **Rule type → Score drop (trend alert)**.
+2. Enter the **rule name**, the drop in points (**X**, 1–100) and the period in days (**N**, 1–365).
+3. Optionally pick a **flag**: while the drop lasts, the account's status is at least that colour.
+4. Add a **recommended action** and select **Add rule**.
+
+How it is measured: Retentia compares today's score with the **highest score the account had in the last N days** (including its score just before the period began). If today's score is X or more points below that peak, the rule fires. A score-drop rule **adds or deducts no points**, and it always raises an alert. When the account recovers, or the drop falls out of the N-day window, the alert closes by itself.
+
+![A score-drop rule: alert when health drops by at least 20 points within 7 days, Flag Red](screenshots/workspace/65-rule-editor-score-drop.png)
+
+> New workspaces start with one score-drop rule, *Sharp health drop: 20+ points in 7 days* (Red flag). Workspaces created before 17 December do not have it; add one as above if you want it.
 
 **Scoring & Schedule** sets the score bands and report timing. Saving recalculates every account immediately (very large workspaces, 2,000 accounts or more, are recalculated in the background within a minute, and Retentia says so).
 
@@ -321,7 +355,7 @@ The **Metric Registry** lists the signals your organization tracks. Each metric 
 
 > **Change control:** changing bands or rules rescores every account at once, which can make many accounts appear as "score drops" in the next Digest. Make configuration changes right after a Digest review, and tell your CS leaders before you do.
 
-New workspaces start with a **starter configuration** (Adoption, Days to Renewal, NPS, Open Escalations, Customer Sentiment, Executive Sponsor Engaged, and six starter rules). Everything in it is editable. The examples in this guide use Northstar Cloud's customized configuration.
+New workspaces start with a **starter configuration** (Adoption, Days to Renewal, NPS, Open Escalations, Customer Sentiment, Executive Sponsor Engaged, each with its category; six starter rules with recommended actions; and the score-drop rule above). Everything in it is editable. The examples in this guide use Northstar Cloud's customized configuration.
 
 ### 2.4 Preparing the Excel data upload
 
@@ -447,7 +481,7 @@ After fixing the file, upload it again. Re-importing is safe: unchanged values s
 | Unassigned accounts | Accounts → Owner = *Unassigned* | Assign an owner |
 | Accounts without a unit | Accounts → Business unit = *No unit* | Assign a unit |
 | Not-scored accounts | Accounts → Status = *Not scored* | Add data, or select **Recalculate All Scores** |
-| Stale CSM fields | Digest → section 3 | Remind owners |
+| Stale CSM fields | Digest → section 4 | Remind owners |
 | Leavers and movers | Users & Access | Offboard or update reporting lines |
 | Rule effectiveness | Health Rules → "fires on N account(s)" | Retire rules that never fire; review rules that fire on almost everyone |
 | Change history | Company Audit Log | Spot-check imports and configuration changes |
@@ -621,6 +655,15 @@ Score 55 falls in the Amber band (40–69) and the strongest flag is Amber, so t
 
 ![Copperleaf Insurance: the health score explained line by line, with score history](screenshots/workspace/17-account-detail-score.png)
 
+#### What else *Health score explained* shows (from 17 December)
+
+- **Drivers by category:** chips at the top add up the points of the fired rules by metric category, for example *Engagement −55 · Commercial −25*. A rule belongs to the category most of its metrics are in (on a tie, the first metric's category).
+- **Category label** next to each fired rule.
+- **Recommended action:** the rule's advice, in blue, under each fired rule that has one.
+- **Trend alert** lines (pink) for score-drop rules that fire, for example *Health dropped 55 points in 7 days (75 → 20)*. They show **0** points because a score-drop rule never changes the score; its flag can still change the status.
+
+![Lumen Logistics: drivers by category, recommended actions and a trend alert](screenshots/workspace/74-account-explained-categories.png)
+
 **What happens if nothing changes?** Two more signals are close to their thresholds:
 
 - If attrition risk rises above 15% next week, *Churn risk* fires too: 55 − 35 = **20, Red** (and a Red flag).
@@ -633,19 +676,25 @@ The early warning therefore gives you roughly four weeks to recover adoption and
 | Minute | Do this | Where |
 |---|---|---|
 | 0–3 | Scan your Red and Amber counts and the *Renewals ≤ 90d … at risk* tile | Overview |
-| 3–8 | Open each account marked **▼ status worsened** and read *Health score explained* | Digest → section 1 |
-| 8–12 | For each Red account renewing in ≤ 30 days (shown in red in Digest section 2), confirm a plan with the customer is in place or book one | Digest → section 2 |
-| 12–15 | Update any of your **Stale** judgement fields | Digest → section 3, account page |
+| 3–6 | Work your **open alerts**, Red first: acknowledge each one you are taking on, and resolve or suppress the ones that are dealt with (section 3.8) | Alerts |
+| 6–9 | Open each account marked **▼ status worsened** and read *Health score explained* and its **Recommended action** lines | Digest → section 1 |
+| 9–12 | For each Red account renewing in ≤ 30 days (shown in red in Digest section 3), confirm a plan with the customer is in place or book one | Digest → section 3 |
+| 12–15 | Update any of your **Stale** judgement fields | Digest → section 4, account page |
 
 The **Digest & Action Report** compares today's scores with the start of the reporting period (7 days back for a weekly cadence):
 
-- **Section 1 · Red / Amber accounts and score drops:** every Red or Amber account plus any account whose score fell, sorted with *status worsened* first. It shows the status now, at period start, the change and the top three drivers. *new / no baseline* means the account had no score at the start of the period.
-- **Section 2 · Upcoming renewals:** renewals inside the renewal window, soonest first; 30 days or fewer is highlighted.
-- **Section 3 · Stale manual fields:** CSM-updatable fields never set, or not refreshed within the staleness window (default 30 days).
+- **Section 1 · Red / Amber accounts and score drops:** every Red or Amber account plus any account whose score fell, sorted with *status worsened* first. It shows the status now, at period start, the change, the top three drivers and up to three **recommended actions** (from the fired rules, worst first). *new / no baseline* means the account had no score at the start of the period.
+- **Section 2 · Open alerts:** every open or acknowledged alert on the accounts in your view, worst first, with its recommended action, owner, age and status; you can act on them right there (section 3.8).
+- **Section 3 · Upcoming renewals:** renewals inside the renewal window, soonest first; 30 days or fewer is highlighted.
+- **Section 4 · Stale manual fields:** CSM-updatable fields never set, or not refreshed within the staleness window (default 30 days).
 
 ![Digest & Action Report: Copperleaf flagged "status worsened", Green 100 → Amber 55](screenshots/workspace/19-digest-action-report.png)
 
-![Digest section 3: Executive Sponsor Sentiment is stale on two accounts](screenshots/workspace/20-digest-stale-fields.png)
+![Digest section 4 (section 3 before 17 December): Executive Sponsor Sentiment is stale on two accounts](screenshots/workspace/20-digest-stale-fields.png)
+
+![Digest section 1 now lists the recommended actions of the fired rules](screenshots/workspace/76-digest-recommended-actions.png)
+
+![Digest section 2 · Open alerts](screenshots/workspace/77-digest-open-alerts.png)
 
 **Triage decision guide:**
 
@@ -656,6 +705,7 @@ The **Digest & Action Report** compares today's scores with the start of the rep
 | Amber + Sponsor gone cold | Relationship risk | Request an executive sync; send a value summary |
 | Amber + Low adoption only | Usage gap | Enablement session; check licences vs. active users |
 | Score drop but still Green | Early drift | Note it; check again after the next refresh |
+| *Sharp health drop* alert | The score fell fast, even if it is not Red yet | Read what changed in *Health score explained*; follow the alert's recommended action |
 | *Stale* badge | Your judgement is out of date | Update the field after your next touchpoint |
 
 ### 3.4 Finding accounts: directory, filters and search
@@ -736,6 +786,53 @@ Days to Renewal has **one source per account**: the **Renewal date** when the ac
 
 ![No Renewal date: Days to Renewal is typed, with a hint to set a date](screenshots/workspace/63-days-to-renewal-no-date.png)
 
+### 3.8 Working your alerts
+
+An **alert** is an early warning that needs a person to act on it. Retentia opens one when a rule with *Raise an alert* fires on an account, or when a score-drop rule fires (section 2.3). There is at most **one active alert per account and rule**: if the rule keeps firing, the same alert stays open; it is not repeated every day.
+
+**Where you see alerts**
+
+| Place | What it shows |
+|---|---|
+| **Alerts** in the sidebar | All alerts on the accounts in your view. The red badge counts the open and acknowledged ones |
+| Account page → **Alerts** | That account's active alerts, plus a *History* list of closed ones |
+| Dashboard → **Open alerts** tile | How many are active, split Red / Amber / Info; select it to open the Alerts page (it follows the business-unit selector) |
+| Digest → section 2 | Open alerts in your view, worst first; also in the Digest export (*Open Alerts* sheet) |
+
+You see exactly the alerts of the accounts you can see; anyone who can see an account can act on its alerts.
+
+![Alerts: severity, the rule and why it fired, the recommended action, owner, age and status](screenshots/workspace/71-alerts-page.png)
+
+**Filters** (they apply on their own): status (*Open + Acknowledged* by default, or Open, Acknowledged, Suppressed, Resolved, All statuses), severity (Red, Amber, Info), owner (or Unassigned), internal business unit (with sub-units, or No unit), category (or *None (score drops)*), and type (*Rule alerts* or *Score drops*).
+
+**Severity** is the rule's flag: Red, Amber, or **Info** for a rule without a flag.
+
+**The alert's life**
+
+| Status | Meaning | What you can do |
+|---|---|---|
+| **Open** | New; nobody has taken it on yet | **Acknowledge**, **Resolve…**, **Suppress…** |
+| **Acknowledged** | Someone is working on it; the page shows who and when | **Resolve…**, **Suppress…** |
+| **Resolved** | Closed, with a resolution and notes | **Reopen** |
+| **Suppressed** | Hidden on purpose, with a reason and notes, until a date or until the rule stops firing | **Resolve…**, **Reopen** |
+
+- **Acknowledge** takes one click.
+- **Resolve…** asks for a **Resolution** (*Recovered*, *Customer churned*, *False positive*, *Data corrected* or *Other*) and **Notes**. Both are required.
+- **Suppress…** asks for a **Reason** (*Known issue*, *Planned change*, *Data delay*, *Not relevant* or *Other*), **Notes**, and an optional **Suppress until** date (today to one year ahead). With no date, the alert stays suppressed until the rule stops firing. After the date, if the rule still fires, the same alert opens again by itself.
+- **Reopen** puts a resolved or suppressed alert back to Open (refused if the same rule already has another active alert on that account).
+
+![Resolving an alert: a resolution type and notes are required](screenshots/workspace/72-alert-resolve-form.png)
+
+![Suppressing an alert: reason, notes and an optional end date](screenshots/workspace/73-alert-suppress-form.png)
+
+**Alerts close by themselves.** When the rule stops firing (the data improved, the rule was changed, deactivated or deleted, or *Raise an alert* was turned off), Retentia resolves the alert as *Cleared automatically* with a note saying why. If the rule fires again later, a new alert opens.
+
+**When alerts are checked.** Every time an account is scored (an import, an edit, **Recalculate All Scores**, a rule change) and once a day, on the first visit to the workspace. Every alert change, by a person or by Retentia, is written to the audit log.
+
+![Account page: the Alerts section, with one alert acknowledged by Alex Rivera](screenshots/workspace/75-account-alerts-section.png)
+
+> **Resolve with a useful note.** Your note is what the next person reads when the same alert comes back: say what was done and what changed, for example *"Recovery call held 17 Dec; adoption plan agreed with the champion; check usage on 7 Jan."*
+
 ## Part 4 — Leaders & CXO Executive Guide
 
 ### 4.1 Your view
@@ -773,9 +870,9 @@ Look across segments, owners and drivers, not just at individual accounts:
 |---|---|---|
 | **Segment** | Overview → *By internal business unit*; Accounts → filter by unit and status | Enterprise: 3 Red accounts, $1,025,000 ARR (59% of Enterprise ARR). Mid-Market: 1 Red, $61,000 |
 | **Owner** | Accounts → filter by owner | Jordan Lee: 2 Red ($760,000) of a $1,535,000 book. Sofia Martinez: 2 Red ($326,000) of $694,000 |
-| **Driver** | Digest → *Top drivers*; Health Rules → *fires on N account(s)* | All 4 Red accounts fire *Churn risk*, *Renewal crunch* and *Sponsor gone cold* together |
+| **Driver** | Digest → *Top drivers*; Dashboard → *Health drivers by category*; Health Rules → *fires on N account(s)* | All 4 Red accounts fire *Churn risk*, *Renewal crunch* and *Sponsor gone cold* together |
 | **Trend** | Digest → *Change* and *status worsened* | 1 account worsened this period (Copperleaf, −45) |
-| **Data quality** | Digest → section 3 | Stale sentiment hides risk; push owners to refresh |
+| **Data quality** | Digest → section 4 | Stale sentiment hides risk; push owners to refresh |
 
 **Interpreting a pattern.** When the same three rules fire together on every Red account, the issue is systemic rather than individual: a weak adoption programme in the run-up to renewal combined with lost executive sponsorship. The response is a programme (for example, an Enterprise adoption sprint and an executive sponsor plan for every renewal under 120 days), not four separate rescue calls.
 
@@ -788,11 +885,11 @@ Run it after the weekly data refresh, with the VP of CS, CS Directors and RevOps
 | Time | Agenda item | Source in Retentia | Output |
 |---|---|---|---|
 | 5 min | Portfolio pulse: Green / Amber / Red counts, average score, at-risk renewals | Dashboard (or Overview) | Trend vs. last week |
-| 10 min | What worsened: every *status worsened* account | Digest section 1 | Owner + next step for each |
-| 10 min | Renewal pipeline: next 90 days, Red/Amber first | Digest section 2 | Commit / at-risk call per renewal |
-| 5 min | Data hygiene: stale fields and unassigned accounts | Digest section 3, Accounts | Owners to fix by Friday |
+| 10 min | What worsened: every *status worsened* account, and Red alerts still open | Digest sections 1–2, Alerts | Owner + next step for each |
+| 10 min | Renewal pipeline: next 90 days, Red/Amber first | Digest section 3 | Commit / at-risk call per renewal |
+| 5 min | Data hygiene: stale fields and unassigned accounts | Digest section 4, Accounts | Owners to fix by Friday |
 
-**Export .xlsx** on the Digest produces a three-sheet workbook (*Risks & Score Drops*, *Upcoming Renewals*, *Stale Manual Fields*) for the meeting pack.
+**Export .xlsx** on the Digest produces a workbook with *Risks & Score Drops* (now with a *Recommended actions* column), *Open Alerts*, *Upcoming Renewals* and *Stale Manual Fields* sheets for the meeting pack.
 
 ### 4.5 Monthly executive pipeline and NRR review (60 minutes)
 
@@ -812,11 +909,12 @@ Retentia gives you the health side of the revenue picture. Combine it with your 
 
 | Chart | What it shows | Use it to answer |
 |---|---|---|
-| KPI strip | Accounts, average health score (with its 12-week change), at-risk renewals in 90 days, and ARR at risk in 90 days when your workspace has an ARR metric | "Are we better or worse than last quarter?" |
+| KPI strip | Accounts, average health score (with its 12-week change), at-risk renewals in 90 days, ARR at risk in 90 days when your workspace has an ARR metric, and **Open alerts** (Red · Amber · Info; select it to open Alerts) | "Are we better or worse than last quarter?" |
 | Portfolio health distribution | Donut of Green / Amber / Red / Not scored with counts and percentages, plus the **ARR share by health** bar when an ARR metric exists. Each status links to the filtered Accounts list | "How much revenue sits in Red?" |
 | Health & risk by internal business unit | Stacked bar per internal unit in hierarchy order; parents include their sub-units. Each unit name opens its accounts | "Which of our regions or teams is driving risk?" |
 | Renewal pipeline & risk horizon | Upcoming renewals in ≤ 30 days, 31–60, 61–90 and > 90 days, split by status, with the ARR in each window | "What do we have to save this quarter?" |
 | Average health score trend | Average score of the accounts in view at the end of each of the last 12 weeks, with the Green and Amber thresholds as dashed lines | "Is the portfolio improving?" |
+| Health drivers by category | Total health points lost in each metric category (Adoption, Operational, Engagement, Sentiment, Commercial, Other) across the accounts in view, and how many accounts lose points there | "Is our problem adoption, relationships or commercial?" |
 | Top fired early-warning drivers | The rules that deduct points or raise a flag, by how many accounts they fire on | "Which programme fixes the most accounts?" |
 | Regional / country breakdown | Accounts by the country of their internal business unit (inherited from parent units), split by status | "How healthy is Germany vs. the US?" |
 | Top parent account families | Shown when customer Parent / Child families exist in your view: up to six Parents ranked by combined family ARR, with family size, Green / Amber / Red mix, overall family health and earliest renewal. Each name opens the Parent's family roll-up. Portfolio figures above still count each account once | "Which multi-entity customers matter most, and are they healthy?" |
@@ -828,6 +926,10 @@ Hover any bar or segment for its exact value, or open **View as table** under a 
 ![Dashboard (top): KPI strip, health distribution with ARR share, and health by business unit](screenshots/workspace/35-dashboard-top.png)
 
 ![Dashboard (bottom): renewal pipeline, score trend, top drivers and country breakdown](screenshots/workspace/36-dashboard-bottom.png)
+
+![The Open alerts tile in the KPI strip](screenshots/workspace/69-dashboard-open-alerts-tile.png)
+
+![Health drivers by category beside Top fired drivers; the country breakdown is now full width](screenshots/workspace/70-dashboard-drivers-by-category.png)
 
 **Export to PDF for QBRs and executive reviews.** Select **Export to PDF** (top right). Your browser's print dialog opens: choose **Save as PDF** as the destination (landscape is preset) and save. The PDF leaves out the sidebar, header bar and buttons, and adds a title block with the company name, the scope (for example *All accounts in the company* or the business unit), the number of accounts, the date and time generated and your name. The suggested file name is *Retentia-Dashboard-‹company›-‹date›*.
 
@@ -870,7 +972,13 @@ Hover any bar or segment for its exact value, or open **View as table** under a 
 | Import / Admin only | Field maintained by uploads or Client Admins |
 | CSM & Manager updatable | Judgement field anyone with access to the account can update |
 | Stale | A CSM-updatable field never set or not updated within the staleness window |
-| Rule | Condition + points + optional flag |
+| Rule | Condition + points + optional flag, recommended action and alert setting |
+| Score-drop rule | A rule that fires when the health score falls by X or more points within N days; no points, always raises an alert |
+| Recommended action | A rule's advice to the account owner, shown when the rule fires |
+| Metric category | Adoption, Operational, Engagement, Sentiment, Commercial or Other; groups health points by theme |
+| Alert | An early warning on one account from one rule, with a status: Open, Acknowledged, Resolved or Suppressed |
+| Alert severity | Red, Amber (the rule's flag) or Info (no flag) |
+| Suppress | Hide an alert on purpose, with a reason and notes, until a date or until the rule stops firing |
 | Flag | Amber or Red status forced by a rule regardless of score |
 | Base score | Starting score before rules (default 100) |
 | Health score | Base + points of fired rules, clamped to 0–100 |
@@ -902,13 +1010,17 @@ Hover any bar or segment for its exact value, or open **View as table** under a 
 | Red flag | rule-specific | Client Admin | Status Red |
 | Renewal window | 90 days | Client Admin | Upcoming renewals on Overview and Digest |
 | Urgent renewal highlight | ≤ 30 days | Fixed | Days shown in red in the Digest |
-| Staleness window | 30 days | Client Admin | *Stale* badge and Digest section 3 |
+| Staleness window | 30 days | Client Admin | *Stale* badge and Digest section 4 |
 | Idle session timeout | 10 minutes | Fixed | Sign-in required again |
 | Import size limit | 50,000 rows per file | Fixed | Larger files are refused |
 | Sign-in lockout | 5 wrong passwords → 15-minute pause | Fixed | Protects against password guessing |
 | Text length | 200 characters for names, 2,000 for descriptions | Fixed | Longer text is refused with a message |
 | Percentages / money | 0–100 % / 0 to 1 trillion | Fixed | Values outside are refused |
 | Days to Renewal | Follows the Renewal date, recalculated daily (India time) | Fixed | Accounts without a renewal date keep the typed value |
+| Score-drop rule | X = 1–100 points, N = 1–365 days | Client Admin | Starter rule: 20 points in 7 days, Red |
+| Recommended action | up to 500 characters | Fixed | Longer text is refused |
+| Alert notes | up to 2,000 characters; suppression up to 365 days ahead | Fixed | Longer text or later dates are refused |
+| Alert check | at every scoring and once a day | Fixed | Alerts open and close on their own |
 
 **Starter rules for new workspaces** (before any customization):
 
@@ -920,6 +1032,9 @@ Hover any bar or segment for its exact value, or open **View as table** under a 
 | NPS detractor territory | NPS < 0 | −10 | none |
 | Multiple open escalations | Open Escalations ≥ 2 | −15 | Amber |
 | No executive sponsor engagement | Executive Sponsor Engaged = No | −10 | none |
+| Sharp health drop: 20+ points in 7 days | Score drop of 20 or more points within 7 days | 0 | Red |
+
+Each starter rule comes with a recommended action, and the rules with a flag raise alerts.
 
 ### 5.3 FAQ and troubleshooting
 
@@ -961,7 +1076,15 @@ Hover any bar or segment for its exact value, or open **View as table** under a 
 
 **A new user cannot sign in.** Confirm they use the exact e-mail you entered, then use **Reset password** and share the new temporary password securely. If they typed a wrong password 5 times, Users & Access shows *Locked until …* next to them: open the user and select **Unlock sign-in** (a password reset unlocks them too).
 
-**Where are e-mail or Slack alerts?** The Digest & Action Report is in-app and exportable in this edition. Use **Export .xlsx** or **Export .csv** to share it.
+**Where are e-mail or Slack alerts?** Alerts are in-app (the **Alerts** page, section 3.8) in this edition; they are not e-mailed. The Digest & Action Report is in-app and exportable: use **Export .xlsx** or **Export .csv** to share it.
+
+**An alert disappeared from the list.** It closed by itself because its rule stopped firing (*Cleared automatically*), or someone resolved or suppressed it. Set the status filter to *All* to see it and who closed it.
+
+**I resolved an alert and it came back.** The rule fired again later, so a new alert opened. Fix the cause, change the rule, or suppress the alert with a reason.
+
+**My score-drop rule does not fire.** Retentia needs older scores to compare with: an account scored for the first time has no history yet. The drop is measured from the highest score in the last N days, so a slow slide of a few points a week may never reach X.
+
+**There are no alerts after the update.** Alerts are worked out on your workspace's first visit after the update and then once a day. Check that your rules have *Raise an alert* ticked (Health Rules shows **& alert**).
 
 **Can CSMs see each other's accounts?** Not by default. Use *Additional access* for cover, peer backup or pod collaboration.
 
@@ -999,3 +1122,15 @@ Hover any bar or segment for its exact value, or open **View as table** under a 
 | Days to Renewal counts down daily | It follows the Renewal date automatically and cannot be typed over while there is one; typed only for accounts without a date | 3.7 |
 | Unlock sign-in | Users & Access shows *Locked until …*; **Unlock sign-in** (or a password reset) lifts a lock at once; the lock message now says who can unlock you | 1.1, 2.2 |
 | Faster for everyone | Large imports and rescoring no longer slow other users down; one import per workspace at a time | 2.3, 2.4 |
+
+### 5.5 What changed in edition 1.4 (17 December 2026)
+
+| Change | What it means for you | Section |
+|---|---|---|
+| Recommended action on each rule | Rules can carry advice for the account owner; it shows in *Health score explained*, on alerts and in the Digest and its exports | 2.3, 3.2, 3.3 |
+| Metric categories | Every metric has a category; the account page shows *Drivers by category* and the Dashboard a *Health drivers by category* chart | 2.3, 3.2, 4.6 |
+| Alerts | A new **Alerts** page with a badge: rules can raise alerts that are acknowledged, resolved (with a type and notes), suppressed (with a reason, notes and an optional end date) or reopened; alerts close by themselves when the rule stops firing | 3.8 |
+| Alerts everywhere you work | Account page *Alerts* section, Dashboard *Open alerts* tile, Digest section 2 and the *Open Alerts* export sheet | 3.3, 3.8, 4.6 |
+| Score-drop (trend) rules | *Alert when health drops by X points within N days*; no points, always an alert, optional flag | 2.3 |
+| Digest sections renumbered | 1 Red / Amber and score drops, **2 Open alerts**, 3 Upcoming renewals, 4 Stale manual fields | 3.3 |
+| Amber wording in the rule builder | The rule summary line now says *Flag Amber* (it said *Yellow*) | 2.3 |
