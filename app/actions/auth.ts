@@ -16,7 +16,7 @@ export type LoginResult = { error?: string; redirectTo?: string } | null;
 
 const INVALID_LOGIN = "Invalid email or password. Please try again.";
 const lockMessage = (min: number) =>
-  `Too many failed sign-in attempts. For your security, sign-in is paused for ${min} minute${min === 1 ? "" : "s"}. Try again later or ask your company admin.`;
+  `Too many failed sign-in attempts. For your security, sign-in is paused for ${min} minute${min === 1 ? "" : "s"}. Try again then, or ask a Company Admin or the platform Super Admin to unlock you sooner.`;
 /** bcrypt hash of a random throw-away value, compared against for unknown e-mails (equal timing) */
 const DUMMY_HASH = "$2b$10$cJWIx6ioEFzHFPzjtoy/IeimV86ea4w8FFCF3Csd1MkovuQwsS3ri";
 const lookupUser = (email: string) => db().prepare("SELECT * FROM users WHERE lower(email) = ?").get(email) as User | undefined;

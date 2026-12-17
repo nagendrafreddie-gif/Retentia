@@ -4,12 +4,13 @@ import { db } from "@/lib/db";
 import { PageHeader, Pill, fmtDate } from "@/components/ui";
 import { ActionForm, Submit, ConfirmSubmit } from "@/components/forms";
 import {
-  createCompanyAdminAction, inspectTenantAction, platformResetPasswordAction, platformSetUserStatusAction, platformUpdateUserAction,
+  createCompanyAdminAction, inspectTenantAction, platformResetPasswordAction, platformSetUserStatusAction, platformUpdateUserAction, platformUnlockUserAction,
   setCompanyAdminFlagAction, setTenantStatusAction, updateTenantAction, deleteTenantNowAction,
 } from "@/app/actions/platform";
 import { PLAN_TIERS } from "@/lib/constants";
 import { PlanSeatFields } from "@/components/plan-seat-fields";
 import { deletionDue } from "@/lib/retention";
+import { lockedUntil, lockTime } from "@/lib/login-guard";
 import type { Tenant, User } from "@/lib/types";
 
 export default async function TenantDetail({ params }: { params: Promise<{ id: string }> }) {
@@ -88,12 +89,18 @@ export default async function TenantDetail({ params }: { params: Promise<{ id: s
                   </details>
                 </td>
                 <td>{u.email}</td>
-                <td>{u.status === "active" ? <Pill tone="emerald">Active</Pill> : <Pill tone="rose">Disabled</Pill>}</td>
+                <td>{u.status === "active" ? <Pill tone="emerald">Active</Pill> : <Pill tone="rose">Disabled</Pill>}
+                  {lockedUntil(u.email) && <div className="mt-1"><Pill tone="amber">Locked until {lockTime(lockedUntil(u.email)!)}</Pill></div>}</td>
                 <td>
                   <div className="flex flex-wrap justify-end gap-2">
                     <ActionForm action={platformSetUserStatusAction.bind(null, id, u.id, u.status === "active" ? "disabled" : "active")}>
                       <Submit className="btn-secondary">{u.status === "active" ? "Disable" : "Enable"}</Submit>
                     </ActionForm>
+                    {lockedUntil(u.email) && (
+                      <ActionForm action={platformUnlockUserAction.bind(null, id, u.id)}>
+                        <Submit className="btn-primary">Unlock</Submit>
+                      </ActionForm>
+                    )}
                     <ActionForm action={platformResetPasswordAction.bind(null, id, u.id)}>
                       <Submit className="btn-secondary">Reset password</Submit>
                     </ActionForm>

@@ -6,10 +6,11 @@ import { lookups } from "@/lib/queries";
 import { subtreeUserIds } from "@/lib/scope";
 import { PageHeader, Pill } from "@/components/ui";
 import { ActionForm, Submit } from "@/components/forms";
-import { deleteUserAction, offboardUserAction, resetUserPasswordAction, setUserGrantsAction, setUserStatusAction, updateUserAction } from "@/app/actions/org";
+import { deleteUserAction, offboardUserAction, resetUserPasswordAction, unlockUserAction, setUserGrantsAction, setUserStatusAction, updateUserAction } from "@/app/actions/org";
 import type { User } from "@/lib/types";
 import { CountrySelect } from "@/components/country-select";
 import { USER_DELETE_REASONS } from "@/lib/constants";
+import { lockedUntil, lockTime } from "@/lib/login-guard";
 
 export default async function UserDetail({ params }: { params: Promise<{ id: string }> }) {
   const ctx = await requireTenantAdmin();
@@ -39,6 +40,7 @@ export default async function UserDetail({ params }: { params: Promise<{ id: str
             <ActionForm action={setUserStatusAction.bind(null, id, u.status === "active" ? "disabled" : "active")}>
               <Submit className="btn-secondary">{u.status === "active" ? "Disable (no transfer)" : "Enable"}</Submit>
             </ActionForm>
+            {lockedUntil(u.email) && <ActionForm action={unlockUserAction.bind(null, id)}><Submit className="btn-primary">Unlock sign-in</Submit></ActionForm>}
             <ActionForm action={resetUserPasswordAction.bind(null, id)}><Submit className="btn-secondary">Reset password</Submit></ActionForm>
           </>
         }
@@ -46,6 +48,7 @@ export default async function UserDetail({ params }: { params: Promise<{ id: str
       <div className="flex gap-2">
         {u.status === "active" ? <Pill tone="emerald">Active</Pill> : <Pill tone="rose">Disabled</Pill>}
         {u.is_company_admin ? <Pill tone="indigo">Company Admin</Pill> : null}
+        {lockedUntil(u.email) && <Pill tone="amber">Sign-in locked until {lockTime(lockedUntil(u.email)!)} after too many wrong passwords</Pill>}
       </div>
 
       <div className="card">

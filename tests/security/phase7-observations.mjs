@@ -35,6 +35,7 @@ export async function phase7(base, dbPath, S) {
     await obs0008DeleteUser(t, base, dbPath, S, page);
     await obs0007BulkReassign(t, base, dbPath, S, page);
     await obs0413ResetLiftsLock(t, base, dbPath, S);
+    await obs0413Unlock(t, base, dbPath, S, page);
     await obs0001Recovery(t, base, dbPath); // last: it changes the Super Admin's password and authenticator
   } finally {
     await browser.close();
@@ -491,6 +492,7 @@ async function obs0413ResetLiftsLock(t, base, dbPath, S) {
   const cadmin = S.attacker.emails.admin;
   for (let i = 0; i < 5; i++) await wrong(cadmin);
   const wasLocked = locked(cadmin);
+  { const d = new Database(dbPath); d.prepare("DELETE FROM login_attempts WHERE key LIKE 'ip:%'").run(); d.close(); } // one test machine = one address
   const sa = await Client.login(base, SA_EMAIL);
   let r = await sa.action("platformResetPasswordAction", [S.attacker.tenantId, S.attacker.users.admin, null], { page: `/platform/tenants/${S.attacker.tenantId}` });
   const temp = /: (\S+?)(?: \(|$)/.exec(r.result?.ok ?? "")?.[1];
@@ -501,6 +503,7 @@ async function obs0413ResetLiftsLock(t, base, dbPath, S) {
   const user = S.victim.emails.csm2;
   for (let i = 0; i < 5; i++) await wrong(user);
   const userLocked = locked(user);
+  { const d = new Database(dbPath); d.prepare("DELETE FROM login_attempts WHERE key LIKE 'ip:%'").run(); d.close(); }
   const admin = await Client.login(base, S.victim.emails.admin);
   r = await admin.action("resetUserPasswordAction", [S.victim.users.csm2, null], { page: `/w/admin/users/${S.victim.users.csm2}` });
   const temp2 = /: (\S+?)(?:\. Their|$)/.exec(r.result?.ok ?? "")?.[1];
@@ -508,4 +511,48 @@ async function obs0413ResetLiftsLock(t, base, dbPath, S) {
   t.check(A, "the user can sign in straight away with the temporary password", (await signIn(user, temp2)) === true);
   const log = q(dbPath, "SELECT details FROM audit_log WHERE action IN ('company_admin.reset_password','user.reset_password') ORDER BY id DESC LIMIT 2").map((x) => x.details).join(" ");
   t.check(A, "the audit log records that the lock was lifted", (log.match(/"sign_in_lock_lifted":true/g) ?? []).length === 2, log);
+}
+
+// ---------------------------------------------------------------- OBS-0413: clear lock message + Unlock buttons
+async function obs0413Unlock(t, base, dbPath, S, page) {
+  const A = "OBS-0413 unlock";
+  const wrong = (email) => new Client(base).action("loginAction", [null, fd({ email, password: "Wrong-password-1!" })], { page: "/login" });
+  const locked = (email) => q(dbPath, "SELECT 1 FROM login_attempts WHERE key = ? AND locked_until > strftime('%Y-%m-%dT%H:%M:%fZ','now')", `email:${email}`).length > 0;
+  // the tests send every wrong password from one address; drop that per-address counter so only the per-email lock is tested
+  const clearIpLocks = () => { const d = new Database(dbPath); d.prepare("DELETE FROM login_attempts WHERE key LIKE 'ip:%'").run(); d.close(); };
+  const lockUp = async (email) => { let r; for (let i = 0; i < 6; i++) r = await wrong(email); clearIpLocks(); return r.result?.error ?? ""; };
+  clearIpLocks();
+
+  const user = S.victim.emails.director, uid = S.victim.users.director;
+  const msg = await lockUp(user);
+  const ghost = await lockUp("nobody.here@brightwave.demo");
+  t.check(A, "the lock message no longer says 'ask your company admin' and names who can unlock",
+    !/ask your company admin/i.test(msg) && /Company Admin or the platform Super Admin/.test(msg), msg);
+  t.check(A, "the message is the same for an email that does not exist (reveals nothing)", msg === ghost, ghost);
+
+  const p = await page(S.victim.emails.admin);
+  await p.goto(base + "/w/admin/users");
+  t.check(A, "Users & Access shows who is locked and until when", /Locked until \d{1,2}:\d{2} (AM|PM)/.test(await p.textContent("body")));
+  await p.goto(`${base}/w/admin/users/${uid}`);
+  const hasButton = (await p.getByRole("button", { name: "Unlock sign-in" }).count()) === 1;
+  const csm = await Client.login(base, S.victim.emails.csm1);
+  await csm.action("unlockUserAction", [uid, null], { page: `/w/admin/users/${uid}` });
+  const other = await Client.login(base, S.attacker.emails.admin);
+  await other.action("unlockUserAction", [uid, null], { page: `/w/admin/users/${uid}` });
+  t.check(A, "a non-admin and another company's admin cannot unlock", locked(user));
+  await p.getByRole("button", { name: "Unlock sign-in" }).click();
+  await p.waitForSelector("text=can sign in again", { timeout: 10000 }).catch(() => null);
+  t.check(A, "a Company Admin unlocks a user from their page", hasButton && !locked(user));
+  t.check(A, "the user signs in straight away with their own password", await Client.login(base, user).then(() => true, (e) => String(e)) === true);
+
+  const cadmin = S.victim.emails.admin, cid = S.victim.users.admin;
+  await lockUp(cadmin);
+  const sp = await page(SA_EMAIL);
+  await sp.goto(`${base}/platform/tenants/${S.victim.tenantId}`);
+  const shown = /Locked until/.test(await sp.textContent("body"));
+  await sp.getByRole("button", { name: "Unlock", exact: true }).click();
+  await sp.waitForSelector("text=can sign in again", { timeout: 10000 }).catch(() => null);
+  t.check(A, "the Super Admin sees a locked Company Admin and unlocks them from the company page", shown && !locked(cadmin));
+  t.check(A, "unlocks are in the audit logs",
+    q(dbPath, "SELECT scope FROM audit_log WHERE action = 'user.unlock' ORDER BY id").map((x) => x.scope).join() === "company,platform");
 }

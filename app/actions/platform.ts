@@ -222,3 +222,14 @@ export async function deleteTenantNowAction(tenantId: number, _: ActionResult, f
   revalidatePath("/platform", "layout");
   redirect(`/platform?deleted=${encodeURIComponent(t.name)}`);
 }
+
+/** OBS-0413: the Super Admin lifts a Company Admin's (or any company user's) 15-minute sign-in lock. */
+export async function platformUnlockUserAction(tenantId: number, userId: number, _: ActionResult): Promise<ActionResult> {
+  const ctx = await requireSuper();
+  let u: User;
+  try { u = tenantUser(tenantId, userId); } catch (e) { return { error: (e as Error).message }; }
+  const lifted = clearSignInLock(u.email);
+  if (lifted) audit(ctx, "platform", "user.unlock", { email: u.email }, { tenantId });
+  revalidatePath(`/platform/tenants/${tenantId}`);
+  return { ok: lifted ? `${u.name} can sign in again.` : `${u.name} was not locked.` };
+}

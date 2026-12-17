@@ -349,3 +349,14 @@ export async function deleteUserAction(userId: number, _: ActionResult, fd: Form
   refresh();
   redirect(`/w/admin/users?deleted=${encodeURIComponent(u.name)}`);
 }
+
+/** OBS-0413: a Company Admin lifts a user's 15-minute sign-in lock. */
+export async function unlockUserAction(userId: number, _: ActionResult): Promise<ActionResult> {
+  const ctx = await requireTenantAdmin();
+  let u: User;
+  try { u = tenantUser(ctx, userId); } catch (e) { return { error: (e as Error).message }; }
+  const lifted = clearSignInLock(u.email);
+  if (lifted) audit(ctx, "company", "user.unlock", { email: u.email });
+  refresh();
+  return { ok: lifted ? `${u.name} can sign in again.` : `${u.name} was not locked.` };
+}

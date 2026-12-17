@@ -70,6 +70,16 @@ export function recordFailure(email: string, ip: string): boolean {
 }
 
 /** A correct password clears the e-mail's counter (the IP counter keeps running for its window). */
+/** OBS-0413: when this email's sign-in lock ends (ISO), or null if it is not locked. */
+export function lockedUntil(email: string): string | null {
+  const r = row(`email:${email.toLowerCase()}`);
+  return r?.locked_until && Date.parse(r.locked_until) > now() ? r.locked_until : null;
+}
+
+/** "2:32 PM" in India time, for "Locked until …" labels. */
+export const lockTime = (iso: string) =>
+  new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", hour: "numeric", minute: "2-digit", hour12: true }).format(new Date(iso)).toUpperCase();
+
 /** OBS-0413: an admin password reset lifts the person's sign-in lock at once. Returns true if one was lifted. */
 export function clearSignInLock(email: string): boolean {
   const r = db().prepare("DELETE FROM login_attempts WHERE key = ? AND locked_until IS NOT NULL").run(`email:${email.toLowerCase()}`);

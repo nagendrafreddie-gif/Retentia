@@ -8,6 +8,7 @@ import { createUserAction } from "@/app/actions/org";
 import type { User } from "@/lib/types";
 import { CountrySelect } from "@/components/country-select";
 import { countryCode } from "@/lib/countries";
+import { lockedUntil, lockTime } from "@/lib/login-guard";
 
 type Row = User & { role: string | null; bu: string | null; accounts: number; reports: number; grants: number };
 
@@ -43,6 +44,7 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
           {u.country && <span title={u.country}><Pill>{countryCode(u.country) ?? u.country}</Pill></span>}
           {u.is_company_admin ? <Pill tone="indigo">Admin</Pill> : null}
           {u.status !== "active" && <Pill tone="rose">Disabled</Pill>}
+          {lockedUntil(u.email) && <Link href={`/w/admin/users/${u.id}`}><Pill tone="amber">Locked until {lockTime(lockedUntil(u.email)!)}</Pill></Link>}
           <span className="ml-auto text-xs text-slate-400">{u.accounts} accts · {u.reports} reports{u.grants ? ` · ${u.grants} extra access` : ""}</span>
         </div>
         <Tree parent={u.id} depth={depth + 1} />
