@@ -30,6 +30,8 @@ export default async function AccountDetail({ params, searchParams }: { params: 
   const lites = metricLites(ctx, metrics);
   const vals = valuesByAccount(ctx.tenant.id, [id]).get(id) ?? new Map();
   const ex: Explain | null = a.explain_json ? JSON.parse(a.explain_json) : null;
+  // the rule's current recommended action (older explanations were stored before rules had one)
+  const recOf = new Map((db().prepare("SELECT id, recommendation FROM rules WHERE tenant_id = ?").all(ctx.tenant.id) as { id: number; recommendation: string }[]).map((r) => [r.id, r.recommendation]));
   const history = db().prepare("SELECT score, status, recorded_at FROM score_history WHERE account_id = ? ORDER BY id DESC LIMIT 12").all(id) as { score: number; status: "green" | "yellow" | "red"; recorded_at: string }[];
   const audit = db().prepare("SELECT l.* FROM audit_log l WHERE l.account_id = ? AND l.tenant_id = ? ORDER BY l.id DESC LIMIT 100").all(id, ctx.tenant.id) as AuditRow[];
   const shared = db().prepare(
@@ -105,6 +107,7 @@ export default async function AccountDetail({ params, searchParams }: { params: 
                   <div className="font-sans">
                     <div className="font-medium">{f.name} {f.flag !== "none" && <Pill tone={f.flag === "red" ? "rose" : "amber"}>{flagLabel(f.flag)}</Pill>}</div>
                     <div className="text-xs text-slate-500">IF {f.reason}</div>
+                    {(recOf.get(f.ruleId) ?? f.recommendation) && <div className="mt-0.5 text-xs text-indigo-700"><span className="font-semibold">Recommended action:</span> {recOf.get(f.ruleId) ?? f.recommendation}</div>}
                   </div>
                   <span className={f.points < 0 ? "text-rose-600" : f.points > 0 ? "text-emerald-600" : ""}>{f.points > 0 ? "+" : ""}{f.points}</span>
                 </div>

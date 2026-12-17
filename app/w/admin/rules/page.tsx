@@ -38,7 +38,7 @@ export default async function RulesPage() {
           try { cond = JSON.parse(r.condition_json); } catch { cond = { type: "group", op: "AND", children: [] }; }
           return (
             <RuleRow key={r.id} metrics={rb} hits={hits.get(r.id) ?? 0} text={describeNode(cond, mm)}
-              rule={{ id: r.id, name: r.name, points: r.points, flag: r.flag, active: !!r.active, condition: cond }} />
+              rule={{ id: r.id, name: r.name, points: r.points, flag: r.flag, active: !!r.active, condition: cond, recommendation: r.recommendation ?? "" }} />
           );
         })}
       </div>

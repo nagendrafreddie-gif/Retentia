@@ -17,7 +17,7 @@ export function formulaError(label: string, s: string): string | null {
 }
 
 /** Longest text accepted per field (H4). Names and short fields 200, e-mail 254, longer free text 2,000. */
-export const TEXT_LIMITS = { name: 200, email: 254, segment: 60, long: 2000, options: 4000 } as const;
+export const TEXT_LIMITS = { name: 200, email: 254, segment: 60, long: 2000, options: 4000, recommendation: 500 } as const;
 const FIELD_MAX: Record<string, number> = { email: TEXT_LIMITS.email, admin_email: TEXT_LIMITS.email, description: TEXT_LIMITS.long, options: TEXT_LIMITS.options };
 
 const pretty = (k: string) => k.replace(/^_+|_id$/g, "").replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase());

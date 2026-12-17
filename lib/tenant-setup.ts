@@ -15,12 +15,13 @@ const STARTER_METRICS = [
   { name: "Executive Sponsor Engaged", kind: "qualitative", format: "boolean", direction: "higher", editable_by: "csm", options: [], description: "Has the economic buyer / exec sponsor engaged this quarter?" },
 ] as const;
 
-type StarterRule = { name: string; points: number; flag: "none" | "yellow" | "red"; cond: (id: (n: string) => number) => ConditionNode };
+type StarterRule = { name: string; points: number; flag: "none" | "yellow" | "red"; recommendation: string; cond: (id: (n: string) => number) => ConditionNode };
 
 const STARTER_RULES: StarterRule[] = [
   {
     name: "Renewal at risk: renewal inside 90 days with weak adoption or negative sentiment",
     points: -30, flag: "red",
+    recommendation: "Book a renewal risk review with the executive sponsor this week and agree a recovery plan before the renewal date.",
     cond: (id) => ({ type: "group", op: "AND", children: [
       { type: "cond", metricId: id("Days to Renewal"), cmp: "<=", value: "90" },
       { type: "group", op: "OR", children: [
@@ -30,14 +31,14 @@ const STARTER_RULES: StarterRule[] = [
       ] },
     ] }),
   },
-  { name: "Low adoption", points: -20, flag: "yellow", cond: (id) => ({ type: "group", op: "AND", children: [{ type: "cond", metricId: id("Adoption"), cmp: "<", value: "40" }] }) },
-  { name: "Negative sentiment", points: -15, flag: "none", cond: (id) => ({ type: "group", op: "OR", children: [
+  { name: "Low adoption", points: -20, flag: "yellow", recommendation: "Run an adoption workshop and share a usage plan with the customer's admins within 14 days.", cond: (id) => ({ type: "group", op: "AND", children: [{ type: "cond", metricId: id("Adoption"), cmp: "<", value: "40" }] }) },
+  { name: "Negative sentiment", points: -15, flag: "none", recommendation: "Call the main contact to understand the concern and log the agreed next steps.", cond: (id) => ({ type: "group", op: "OR", children: [
     { type: "cond", metricId: id("Customer Sentiment"), cmp: "==", value: "At-Risk" },
     { type: "cond", metricId: id("Customer Sentiment"), cmp: "==", value: "Detractor" },
   ] }) },
-  { name: "NPS detractor territory", points: -10, flag: "none", cond: (id) => ({ type: "group", op: "AND", children: [{ type: "cond", metricId: id("NPS"), cmp: "<", value: "0" }] }) },
-  { name: "Multiple open escalations", points: -15, flag: "yellow", cond: (id) => ({ type: "group", op: "AND", children: [{ type: "cond", metricId: id("Open Escalations"), cmp: ">=", value: "2" }] }) },
-  { name: "No executive sponsor engagement", points: -10, flag: "none", cond: (id) => ({ type: "group", op: "AND", children: [{ type: "cond", metricId: id("Executive Sponsor Engaged"), cmp: "==", value: "No" }] }) },
+  { name: "NPS detractor territory", points: -10, flag: "none", recommendation: "Follow up on the NPS feedback personally and close the loop with what will change.", cond: (id) => ({ type: "group", op: "AND", children: [{ type: "cond", metricId: id("NPS"), cmp: "<", value: "0" }] }) },
+  { name: "Multiple open escalations", points: -15, flag: "yellow", recommendation: "Review open escalations with Support and send the customer a dated resolution plan.", cond: (id) => ({ type: "group", op: "AND", children: [{ type: "cond", metricId: id("Open Escalations"), cmp: ">=", value: "2" }] }) },
+  { name: "No executive sponsor engagement", points: -10, flag: "none", recommendation: "Schedule an executive business review to re-engage the sponsor this quarter.", cond: (id) => ({ type: "group", op: "AND", children: [{ type: "cond", metricId: id("Executive Sponsor Engaged"), cmp: "==", value: "No" }] }) },
 ];
 
 export function applyStarterConfig(tenantId: number) {
@@ -50,6 +51,6 @@ export function applyStarterConfig(tenantId: number) {
     ids.set(m.name, Number(r.lastInsertRowid));
   });
   const id = (n: string) => ids.get(n)!;
-  const insR = db().prepare("INSERT INTO rules (tenant_id, name, condition_json, points, flag, sort_order) VALUES (?,?,?,?,?,?)");
-  STARTER_RULES.forEach((r, i) => insR.run(tenantId, r.name, JSON.stringify(r.cond(id)), r.points, r.flag, i));
+  const insR = db().prepare("INSERT INTO rules (tenant_id, name, condition_json, points, flag, sort_order, recommendation) VALUES (?,?,?,?,?,?,?)");
+  STARTER_RULES.forEach((r, i) => insR.run(tenantId, r.name, JSON.stringify(r.cond(id)), r.points, r.flag, i, r.recommendation));
 }

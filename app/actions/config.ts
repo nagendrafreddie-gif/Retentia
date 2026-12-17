@@ -2,7 +2,7 @@
 import { revalidatePath } from "next/cache";
 import { db } from "@/lib/db";
 import { requireTenantAdmin } from "@/lib/auth";
-import { fieldLengthError, lengthError } from "@/lib/text-input";
+import { fieldLengthError, formulaError, lengthError, TEXT_LIMITS } from "@/lib/text-input";
 import { audit } from "@/lib/audit";
 import { rescoreMessage, rescoreTenant } from "@/lib/scoring";
 import { comparatorsFor, isNumericFormat, metricOptions, nodeMetricIds } from "@/lib/metric-utils";
@@ -119,7 +119,7 @@ function validateNode(node: ConditionNode, metrics: Map<number, Metric>, depth =
   } else if (!["Yes", "No"].includes(node.value)) throw new Error(`Choose Yes or No for ${m.name}.`);
 }
 
-export async function saveRuleAction(ruleId: number | null, payload: { name: string; points: number; flag: string; active: boolean; condition: ConditionNode }): Promise<ActionResult> {
+export async function saveRuleAction(ruleId: number | null, payload: { name: string; points: number; flag: string; active: boolean; condition: ConditionNode; recommendation?: string }): Promise<ActionResult> {
   const ctx = await requireTenantAdmin();
   const t = ctx.tenant.id;
   const metrics = new Map((db().prepare("SELECT * FROM metrics WHERE tenant_id = ?").all(t) as Metric[]).map((m) => [m.id, m]));
@@ -133,18 +133,20 @@ export async function saveRuleAction(ruleId: number | null, payload: { name: str
   } catch (e) {
     return { error: (e as Error).message };
   }
+  const recommendation = String(payload.recommendation ?? "").trim();
+  { const e = lengthError("Recommended action", recommendation, TEXT_LIMITS.recommendation) ?? formulaError("Recommended action", recommendation); if (e) return { error: e.replace(/\.?$/, ".") }; }
   const json = JSON.stringify(payload.condition);
   const points = Math.round(payload.points);
   if (ruleId) {
-    const r = db().prepare("UPDATE rules SET name=?, condition_json=?, points=?, flag=?, active=? WHERE id = ? AND tenant_id = ?")
-      .run(payload.name.trim(), json, points, payload.flag, payload.active ? 1 : 0, ruleId, t);
+    const r = db().prepare("UPDATE rules SET name=?, condition_json=?, points=?, flag=?, active=?, recommendation=? WHERE id = ? AND tenant_id = ?")
+      .run(payload.name.trim(), json, points, payload.flag, payload.active ? 1 : 0, recommendation, ruleId, t);
     if (!r.changes) return { error: "Rule not found." };
   } else {
     const order = (db().prepare("SELECT COALESCE(MAX(sort_order), -1) + 1 n FROM rules WHERE tenant_id = ?").get(t) as { n: number }).n;
-    ruleId = Number(db().prepare("INSERT INTO rules (tenant_id, name, condition_json, points, flag, active, sort_order) VALUES (?,?,?,?,?,?,?)")
-      .run(t, payload.name.trim(), json, points, payload.flag, payload.active ? 1 : 0, order).lastInsertRowid);
+    ruleId = Number(db().prepare("INSERT INTO rules (tenant_id, name, condition_json, points, flag, active, sort_order, recommendation) VALUES (?,?,?,?,?,?,?,?)")
+      .run(t, payload.name.trim(), json, points, payload.flag, payload.active ? 1 : 0, order, recommendation).lastInsertRowid);
   }
-  audit(ctx, "company", "rule.save", { rule: payload.name, points, flag: payload.flag, active: payload.active });
+  audit(ctx, "company", "rule.save", { rule: payload.name, points, flag: payload.flag, active: payload.active, recommendation });
   const rs = await rescoreTenant(t);
   revalidatePath("/w", "layout");
   return { ok: rs.background ? `Rule saved. ${rescoreMessage(rs)}` : `Rule saved. ${rs.count} account score(s) recalculated.` };

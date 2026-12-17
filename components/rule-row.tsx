@@ -7,7 +7,7 @@ import type { ConditionNode } from "@/lib/types";
 
 export function RuleRow({ metrics, rule, text, hits }: {
   metrics: RBMetric[]; text: string; hits: number;
-  rule: { id: number; name: string; points: number; flag: "none" | "yellow" | "red"; active: boolean; condition: ConditionNode };
+  rule: { id: number; name: string; points: number; flag: "none" | "yellow" | "red"; active: boolean; condition: ConditionNode; recommendation: string };
 }) {
   const [edit, setEdit] = useState(false);
   return (
@@ -16,6 +16,7 @@ export function RuleRow({ metrics, rule, text, hits }: {
         <div className="min-w-0 flex-1">
           <div className="font-medium">{rule.name} {!rule.active && <span className="text-xs text-slate-500">(inactive)</span>}</div>
           <div className="mt-0.5 font-mono text-xs text-slate-600">IF {text} → <span className={rule.points < 0 ? "text-rose-600" : "text-emerald-600"}>{rule.points > 0 ? "+" : ""}{rule.points} pts</span>{rule.flag !== "none" && <> &amp; Flag {rule.flag === "red" ? "Red" : "Amber"}</>}</div>
+          {rule.recommendation && <div className="mt-1 text-xs text-slate-600"><span className="font-semibold text-indigo-700">Recommended action:</span> {rule.recommendation}</div>}
         </div>
         <span className="text-xs text-slate-400">fires on {hits} account(s)</span>
         <button className="btn-ghost" onClick={() => setEdit(!edit)}>{edit ? "Close" : "Edit"}</button>

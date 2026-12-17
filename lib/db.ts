@@ -18,7 +18,7 @@ export const DEFAULT_SUPERADMIN_EMAIL = "superadmin@platform.io";
 export const PUBLISHED_PASSWORDS = ["ChangeMe@2026", "Demo@2026"];
 
 /** bump when migrate() gains steps, so a hot-reloaded dev server re-runs it on its cached handle */
-const MIGRATION_VERSION = 7;
+const MIGRATION_VERSION = 8;
 
 type G = typeof globalThis & { __retentiaDb?: Database.Database; __retentiaMigratedV?: number };
 
@@ -117,6 +117,8 @@ function migrate(db: Database.Database) {
     db.prepare("DELETE FROM sessions WHERE user_id IN (SELECT id FROM users WHERE is_super_admin = 1)").run();
     db.prepare("INSERT INTO app_meta (key, value) VALUES ('superadmin_mfa_v1', ?)").run(new Date().toISOString());
   }
+  // recommended action per rule (2026-12-17); existing rules start with none
+  addColumns(db, "rules", { recommendation: "TEXT NOT NULL DEFAULT ''" });
 }
 
 /** ALTER TABLE ... ADD COLUMN for each column the table does not have yet (nullable, no default: always safe). */

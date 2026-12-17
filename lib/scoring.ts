@@ -30,7 +30,7 @@ export function computeExplain(c: Ctx, values: Map<number, StoredValue>): Explai
   let flagStatus: Status | null = null;
   for (const { rule, cond } of c.rules) {
     if (evalNode(cond, c.metrics, values)) {
-      fired.push({ ruleId: rule.id, name: rule.name, points: rule.points, flag: rule.flag, reason: describeNode(cond, c.metrics) });
+      fired.push({ ruleId: rule.id, name: rule.name, points: rule.points, flag: rule.flag, reason: describeNode(cond, c.metrics), recommendation: rule.recommendation ?? "" });
       if (rule.flag !== "none") flagStatus = worst(flagStatus ?? "green", rule.flag);
     }
   }

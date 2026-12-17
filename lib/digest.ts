@@ -13,6 +13,8 @@ const RANK: Record<Status, number> = { green: 0, yellow: 1, red: 2 };
 export interface RiskItem {
   account: AccountRow; prevScore: number | null; prevStatus: Status | null; delta: number | null;
   worsened: boolean; drivers: string;
+  /** recommended actions of the rules behind the risk (worst first, no repeats) */
+  actions: string[];
 }
 export interface RenewalItem { account: AccountRow; days: number }
 export interface StaleItem { account: AccountRow; metric: string; lastUpdated: string | null }
@@ -34,6 +36,7 @@ export function buildDigest(ctx: TenantCtx) {
     if (b) baseline.set(id, b);
   }
 
+  const recOf = new Map((db().prepare("SELECT id, recommendation FROM rules WHERE tenant_id = ?").all(t.id) as { id: number; recommendation: string }[]).map((r) => [r.id, r.recommendation]));
   const risks: RiskItem[] = [];
   for (const a of accounts) {
     const b = baseline.get(a.id) ?? null;
@@ -42,8 +45,10 @@ export function buildDigest(ctx: TenantCtx) {
     const dropped = delta != null && delta < 0;
     if (a.status === "red" || a.status === "yellow" || dropped) {
       const ex: Explain | null = a.explain_json ? JSON.parse(a.explain_json) : null;
-      const drivers = ex ? ex.fired.slice().sort((x, y) => x.points - y.points).slice(0, 3).map((f) => `${f.name} (${f.points > 0 ? "+" : ""}${f.points})`).join("; ") : "";
-      risks.push({ account: a, prevScore: b?.score ?? null, prevStatus: b?.status ?? null, delta, worsened, drivers });
+      const worstFirst = ex ? ex.fired.slice().sort((x, y) => x.points - y.points) : [];
+      const drivers = worstFirst.slice(0, 3).map((f) => `${f.name} (${f.points > 0 ? "+" : ""}${f.points})`).join("; ");
+      const actions = [...new Set(worstFirst.map((f) => (recOf.get(f.ruleId) ?? f.recommendation ?? "").trim()).filter(Boolean))].slice(0, 3);
+      risks.push({ account: a, prevScore: b?.score ?? null, prevStatus: b?.status ?? null, delta, worsened, drivers, actions });
     }
   }
   risks.sort((x, y) => Number(y.worsened) - Number(x.worsened) || RANK[y.account.status ?? "green"] - RANK[x.account.status ?? "green"] || (x.delta ?? 0) - (y.delta ?? 0));
@@ -76,7 +81,7 @@ export function digestSheets(d: ReturnType<typeof buildDigest>) {
       Account: r.account.name, Owner: r.account.owner_name ?? "", "Business Unit": r.account.bu_name ?? "",
       Status: statusLabel(r.account.status, ""), Score: r.account.score, "Status at period start": r.prevStatus ? statusLabel(r.prevStatus) : "n/a",
       "Score at period start": r.prevScore ?? "", "Score change": r.delta ?? "", Worsened: r.worsened ? "Yes" : "No",
-      "Renewal Date": r.account.renewal_date ?? "", "Top drivers": r.drivers,
+      "Renewal Date": r.account.renewal_date ?? "", "Top drivers": r.drivers, "Recommended actions": r.actions.join(" | "),
     })),
     "Upcoming Renewals": d.renewals.map((r) => ({
       Account: r.account.name, Owner: r.account.owner_name ?? "", "Business Unit": r.account.bu_name ?? "",

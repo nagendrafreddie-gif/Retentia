@@ -172,7 +172,9 @@ CREATE TABLE IF NOT EXISTS rules (
   flag TEXT NOT NULL DEFAULT 'none' CHECK (flag IN ('none','yellow','red')),
   active INTEGER NOT NULL DEFAULT 1,
   sort_order INTEGER NOT NULL DEFAULT 0,
-  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  -- recommended action shown when the rule fires (older databases get it via additive migration in lib/db.ts)
+  recommendation TEXT NOT NULL DEFAULT ''
 );
 
 CREATE TABLE IF NOT EXISTS score_history (

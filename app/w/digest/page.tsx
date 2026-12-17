@@ -24,7 +24,7 @@ export default async function DigestPage() {
         <h2 className="h2 px-5 pt-4">1 · Red / Amber accounts and score drops</h2>
         {d.risks.length === 0 ? <div className="p-5"><Empty>Nothing at risk in your view.</Empty></div> : (
           <table className="table mt-2">
-            <thead><tr><th>Account</th><th>Now</th><th>Period start</th><th>Change</th><th>Owner</th><th>Renewal</th><th>Top drivers</th></tr></thead>
+            <thead><tr><th>Account</th><th>Now</th><th>Period start</th><th>Change</th><th>Owner</th><th>Renewal</th><th>Top drivers</th><th>Recommended actions</th></tr></thead>
             <tbody>
               {d.risks.map((r) => (
                 <tr key={r.account.id} className={r.worsened ? "bg-rose-50/50" : ""}>
@@ -35,6 +35,7 @@ export default async function DigestPage() {
                   <td className="text-xs">{r.account.owner_name ?? "—"}</td>
                   <td className="text-xs">{fmtDate(r.account.renewal_date)}</td>
                   <td className="max-w-sm text-xs text-slate-600">{r.drivers || "—"}</td>
+                  <td className="max-w-sm text-xs text-indigo-700">{r.actions.length ? <ul className="list-disc space-y-0.5 pl-4">{r.actions.map((x, i) => <li key={i}>{x}</li>)}</ul> : <span className="text-slate-400">—</span>}</td>
                 </tr>
               ))}
             </tbody>

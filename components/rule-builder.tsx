@@ -91,7 +91,7 @@ export function RuleEditor({
   metrics, rule, onDone,
 }: {
   metrics: RBMetric[];
-  rule?: { id: number; name: string; points: number; flag: "none" | "yellow" | "red"; active: boolean; condition: ConditionNode };
+  rule?: { id: number; name: string; points: number; flag: "none" | "yellow" | "red"; active: boolean; condition: ConditionNode; recommendation?: string };
   onDone?: () => void;
 }) {
   const router = useRouter();
@@ -99,6 +99,7 @@ export function RuleEditor({
   const [points, setPoints] = useState(String(rule?.points ?? -10));
   const [flag, setFlag] = useState(rule?.flag ?? "none");
   const [active, setActive] = useState(rule?.active ?? true);
+  const [recommendation, setRecommendation] = useState(rule?.recommendation ?? "");
   const root: Group = rule?.condition.type === "group" ? rule.condition : rule ? { type: "group", op: "AND", children: [rule.condition] } : { type: "group", op: "AND", children: [defaultCond(metrics)] };
   const [cond, setCond] = useState<Group>(root);
   const [msg, setMsg] = useState<{ ok?: string; error?: string } | null>(null);
@@ -116,13 +117,18 @@ export function RuleEditor({
         <div className="flex items-end pb-2"><label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={active} onChange={(e) => setActive(e.target.checked)} /> Active</label></div>
       </div>
       <GroupEditor g={cond} metrics={metrics} onChange={setCond} depth={0} />
+      <div>
+        <label className="label">Recommended action <span className="font-normal text-slate-400">(optional, shown to the account owner when the rule fires)</span></label>
+        <textarea className="input" rows={2} maxLength={500} value={recommendation} onChange={(e) => setRecommendation(e.target.value)}
+          placeholder="e.g. Schedule a recovery call with the executive sponsor within 7 days." />
+      </div>
       <div className="flex items-center gap-3">
         <button type="button" className="btn-primary" disabled={pending} onClick={() => start(async () => {
-          const r = await saveRuleAction(rule?.id ?? null, { name, points: Number(points), flag, active, condition: cond });
+          const r = await saveRuleAction(rule?.id ?? null, { name, points: Number(points), flag, active, condition: cond, recommendation });
           setMsg(r);
           if (r?.ok) {
             router.refresh();
-            if (!rule) { setName(""); setPoints("-10"); setFlag("none"); setCond({ type: "group", op: "AND", children: [defaultCond(metrics)] }); }
+            if (!rule) { setName(""); setPoints("-10"); setFlag("none"); setRecommendation(""); setCond({ type: "group", op: "AND", children: [defaultCond(metrics)] }); }
             onDone?.();
           }
         })}>{pending ? "Saving…" : rule ? "Save rule" : "Add rule"}</button>

@@ -43,9 +43,15 @@ export type ConditionNode =
 export interface Rule {
   id: number; tenant_id: number; name: string; condition_json: string; points: number;
   flag: "none" | "yellow" | "red"; active: number; sort_order: number;
+  /** what the account owner should do when this rule fires (shown in explanations, the Digest and alerts) */
+  recommendation: string;
 }
 
-export interface FiredRule { ruleId: number; name: string; points: number; flag: "none" | "yellow" | "red"; reason: string }
+export interface FiredRule {
+  ruleId: number; name: string; points: number; flag: "none" | "yellow" | "red"; reason: string;
+  /** recommended action at scoring time (older explanations have none) */
+  recommendation?: string;
+}
 export interface Explain {
   base: number; fired: FiredRule[]; rawScore: number; score: number;
   thresholdStatus: Status; flagStatus: Status | null; status: Status; computedAt: string;
